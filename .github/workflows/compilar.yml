@@ -1,0 +1,63 @@
+# Colaê - Copyright (c) 2026 Nikao1 (github.com/Nikao1) - licença MIT
+#
+# Compila o Colaê no GitHub a cada push/PR e guarda o .zip e o
+# instalador como "artifacts" da execução (aba Actions).
+#
+# Este é também o build que o SignPath vai assinar (eles exigem que
+# o executável venha de um build automático, a partir do código
+# público). Até lá, os arquivos daqui saem SEM assinatura.
+
+name: Compilar
+
+on:
+  push:
+    branches: [ master ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+
+    env:
+      # FFmpeg que vai no pacote: build estático do gyan.dev (versão
+      # fixa, conferida pelo SHA-256 abaixo). Para trocar a versão,
+      # mude os dois.
+      FFMPEG_VERSION: "8.1.2"
+      FFMPEG_SHA256: "db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec"
+
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Instalar o Inno Setup (instalador)
+        run: choco install innosetup --no-progress -y
+
+      - name: Baixar o FFmpeg (versão fixa, conferida)
+        shell: pwsh
+        run: |
+          $url = "https://github.com/GyanD/codexffmpeg/releases/download/$env:FFMPEG_VERSION/ffmpeg-$env:FFMPEG_VERSION-essentials_build.zip"
+          Invoke-WebRequest -Uri $url -OutFile ffmpeg.zip
+          $hash = (Get-FileHash ffmpeg.zip -Algorithm SHA256).Hash
+          if ($hash -ne $env:FFMPEG_SHA256) { throw "SHA-256 do FFmpeg nao confere: $hash" }
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg
+
+      - name: Compilar e empacotar
+        shell: powershell
+        run: |
+          powershell -ExecutionPolicy Bypass -File tools\empacotar.ps1 -Ffmpeg "$env:GITHUB_WORKSPACE\ffmpeg\ffmpeg-$env:FFMPEG_VERSION-essentials_build\bin\ffmpeg.exe"
+
+      - name: Guardar o .zip e o instalador
+        uses: actions/upload-artifact@v4
+        with:
+          name: Colae-windows
+          path: |
+            dist/*.zip
+            dist/*.exe
+          if-no-files-found: error
+          retention-days: 30

@@ -9,6 +9,27 @@
   <sub>Screen sharing, audio and voice chat straight between friends (Windows, pt-BR).</sub>
 </p>
 
+<p align="center">
+  <a href="https://github.com/Nikao1/stream-project/releases/latest"><b>⬇ Baixar para Windows</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/Nikao1/stream-project/actions/workflows/compilar.yml"><img src="https://github.com/Nikao1/stream-project/actions/workflows/compilar.yml/badge.svg" alt="Compilação" align="center"></a>
+</p>
+
+<!--
+  PRINTS: salve as imagens em docs/img/ com estes nomes e apague as
+  linhas de comentário (<!- - e - ->) em volta deste bloco.
+
+<p align="center">
+  <img src="docs/img/demo.gif" width="720" alt="O Colaê em uso: sala, transmissão e voz">
+</p>
+
+<p align="center">
+  <img src="docs/img/inicio.png" width="32%" alt="Tela inicial">
+  <img src="docs/img/sala.png" width="32%" alt="Sala com transmissões e pessoas">
+  <img src="docs/img/seletor.png" width="32%" alt="Escolher o que compartilhar">
+</p>
+-->
+
 ---
 
 O Colaê é um programa para Windows para **assistir junto e conversar**: alguém
@@ -48,12 +69,13 @@ A ideia é ser o contrário de pesado e de "passa tudo pelo servidor de alguém"
 
 ## Como usar
 
-1. Baixe o **`Instalar-Colae-<versão>.exe`** da versão mais recente em
-   [Releases](https://github.com/Nikao1/stream-project/releases) e rode. Ele
+1. Baixe o **`Instalar-Colae-<versão>.exe`** da
+   [versão mais recente](https://github.com/Nikao1/stream-project/releases/latest) e rode. Ele
    instala só para o seu usuário (sem pedir administrador), cria o atalho no
    Menu Iniciar e já deixa os links de convite funcionando.
-   Prefere sem instalar? Baixe o `.zip`, extraia e mantenha o `Colae.exe` e o
-   `ffmpeg.exe` na mesma pasta.
+   Depois disso, as versões novas chegam pelo botão **Atualizar** do próprio
+   programa. Prefere sem instalar? Baixe o `.zip`, extraia e mantenha o
+   `Colae.exe` e o `ffmpeg.exe` na mesma pasta.
 2. Abra o `Colae.exe`, escolha seu nome e clique em **Criar sala**.
 3. Clique em **Copiar convite** e mande para os amigos. Quem clicar no link abre
    o Colaê direto na sala (ou cola o código na tela inicial).
@@ -61,7 +83,8 @@ A ideia é ser o contrário de pesado e de "passa tudo pelo servidor de alguém"
 O `LEIA-ME.txt` que vai no pacote explica cada parte com mais detalhes.
 
 > O Windows pode mostrar o aviso "O Windows protegeu o computador" por o
-> executável ainda não ter assinatura digital. Clique em **Mais informações →
+> executável ainda não ter assinatura digital (em andamento: veja
+> [CODE_SIGNING.md](CODE_SIGNING.md)). Clique em **Mais informações →
 > Executar assim mesmo**.
 
 ## Como funciona (resumo técnico)
