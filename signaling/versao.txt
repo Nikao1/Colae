@@ -1,7 +1,7 @@
 # Ultima versao do Colae (gerado pelo tools\publicar.ps1)
-versao=0.8.13
-url=https://github.com/Nikao1/stream-project/releases/download/v0.8.13/Instalar-Colae-0.8.13.exe
-pagina=https://github.com/Nikao1/stream-project/releases/tag/v0.8.13
-hash=f9e7603908d822fb43ea491067adbeebb1c7aaa57580d3a83f624fd18c6ccc547403744260165c57fe96178438a00b2d4f5716d4bfac602fa88e2fb2b46eeead
-assinatura=8c5146fa3befcb7b62c7050bb07dfef2d14baba897713e54c8fcf74a89f21522f04d185b970e163cc3a0a5a5755025d694aa5a8bfebf45ad937f9aeb8836360e
-notas=Transmissão encerra 1 minuto depois de a janela fechar
+versao=0.8.14
+url=https://github.com/Nikao1/Colae/releases/download/v0.8.14/Instalar-Colae-0.8.14.exe
+pagina=https://github.com/Nikao1/Colae/releases/tag/v0.8.14
+hash=d7de7862a37d6a5ce43a59e880487efa35c5f1ac07e99b49a1aeda735fee1aa03b8dfffd3e3cd38ad375860782afa389fac1a3862a79032de88b96c68daac8d2
+assinatura=83b0ac49facd1a4f7c7bdf638efe51a67e628467eaece7662712d9b7b717a0aa6727135184e9aab0166abff619f475d3802f3b943be884425fb819bdb1555904
+notas=Salas fixas: o convite não vence mais e a sala volta com o mesmo código
