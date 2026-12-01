@@ -1,0 +1,26 @@
+﻿PRIVACIDADE NO COLAÊ (resumo)
+
+O Colaê não coleta telemetria nem estatísticas de uso.
+
+O que vai direto entre vocês, criptografado:
+- a tela, o som e a voz (de um computador para o outro).
+
+O que passa pelo servidor de sinalização, mas criptografado (ele não consegue ler):
+- nomes, nome da sala, chat, fotos e prévias.
+  A chave fica na parte secreta do convite, que nunca vai ao servidor.
+
+O que o servidor vê:
+- o código curto da sala, quantas pessoas estão nela e os endereços de
+  internet (IP) de cada um, para que os computadores se conectem.
+  Nada é gravado: some quando a sala fecha.
+
+Servidor padrão: https://colae.onrender.com. Dá para usar o seu próprio em
+Configurações > Geral > Servidor de sinalização.
+
+Atualizações: ao abrir e a cada 6 horas, o Colaê pergunta ao servidor qual é
+a última versão (ele vê só o seu IP). Dá para desligar em Configurações >
+Geral > "Procurar atualizações sozinho". O instalador da versão nova vem do
+GitHub e só é instalado se a assinatura digital do autor conferir.
+
+Texto completo: PRIVACIDADE.txt, na pasta do programa, ou
+https://github.com/Nikao1/Colae/blob/master/PRIVACIDADE.md

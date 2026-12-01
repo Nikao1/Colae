@@ -184,6 +184,10 @@ if ($Lancar)
 
     if (-not $Notas) { $Notas = "Colae $Versao" }
 
+    # Notas do release: as novidades + o link da politica de
+    # assinatura (exigido pela SignPath Foundation).
+    $notasRelease = "$Notas`n`nCode signing policy: $repositorio/blob/master/CODE_SIGNING.md"
+
     MudarVersao $Versao
 }
 elseif ($Versao)
@@ -325,7 +329,7 @@ $arquivosRelease = @($instalador)
 
 if (Test-Path $zip) { $arquivosRelease += $zip }
 
-& gh release create "v$versao" @arquivosRelease --title "Colae $versao" --notes $Notas --target $ramo
+& gh release create "v$versao" @arquivosRelease --title "Colae $versao" --notes $notasRelease --target $ramo
 
 if ($LASTEXITCODE -ne 0)
 {

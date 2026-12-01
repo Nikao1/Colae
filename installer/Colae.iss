@@ -60,6 +60,10 @@ AppMutex=ColaeInstance1,ColaeInstance2,ColaeInstance3,ColaeInstance4,ColaeInstan
 CloseApplications=yes
 RestartApplications=no
 
+; Resumo de privacidade antes de instalar (exigido para a
+; assinatura de codigo pela SignPath Foundation).
+InfoBeforeFile=privacidade-instalador.txt
+
 SetupIconFile=..\resources\colae.ico
 UninstallDisplayIcon={app}\Colae.exe
 UninstallDisplayName=Colaê

@@ -173,6 +173,11 @@ Passo a passo em [HOSPEDAR.md](HOSPEDAR.md).
 - O servidor público roda em plano gratuito e pode demorar até 1 minuto para
   "acordar" na primeira conexão depois de um tempo parado.
 
+## Code signing policy
+
+Política de assinatura do executável (SignPath Foundation, em andamento):
+[CODE_SIGNING.md](CODE_SIGNING.md).
+
 ## Autor
 
 Criado e mantido por **[Nikao1](https://github.com/Nikao1)**.
