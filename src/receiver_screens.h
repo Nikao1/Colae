@@ -81,6 +81,9 @@ struct HomeScreenModel
 
     std::vector<RecentRoomEntry> recent;
 
+    // Salas fixas (sempre na lista; o convite delas nunca vence).
+    std::vector<RecentRoomEntry> pinned;
+
     // true = criando/entrando (o servidor pode levar ate ~1
     // minuto pra acordar).
     bool busy = false;
@@ -129,6 +132,11 @@ struct HomeScreenActions
     // Indice em recent (-1 = nada).
     int joinRecent = -1;
     int forgetRecent = -1;
+
+    // Fixar uma recente / entrar numa fixa / desafixar (indices).
+    int pinRecent = -1;
+    int joinPinned = -1;
+    int unpin = -1;
 };
 
 void DrawHomeScreen(
@@ -217,6 +225,9 @@ struct RoomScreenModel
     std::string code;
 
     // Nome da sala (vazio = sem nome).
+    // Sala fixa (na tela inicial). Alterna em actions.togglePin.
+    bool pinned = false;
+
     std::string title;
 
     int memberCount = 0;
@@ -336,6 +347,8 @@ struct RoomScreenActions
     bool leave = false;
 
     // Renomear a sala (titleText; vazio = tirar o nome).
+    bool togglePin = false;
+
     bool setTitle = false;
     std::string titleText;
 

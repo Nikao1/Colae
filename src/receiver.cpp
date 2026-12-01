@@ -5426,6 +5426,185 @@ void ForgetRoom(
 }
 
 
+// ------------------------------------------------------------
+// Salas fixas
+//
+// Ficam sempre na tela inicial (as recentes sao so as 5 ultimas).
+// O convite de uma sala fixa nunca vence: se ela esvaziou e sumiu
+// do servidor, entrar recria a sala com o mesmo codigo (ver
+// RoomClient::Join). Guardadas so neste computador, como as
+// recentes (codigo completo, com o segredo).
+// ------------------------------------------------------------
+
+std::vector<RecentRoom> g_pinnedRooms;
+
+constexpr size_t MAX_PINNED_ROOMS = 10;
+
+// "RWRSAP" de "RWRSAP-K7F9QM2X@servidor".
+std::string ShortRoomCode(
+    const std::string& code)
+{
+    return code.substr(0, (std::min)(code.find('-'), code.find('@')));
+}
+
+
+int FindPinnedRoom(
+    const std::string& code)
+{
+    std::string wanted = ShortRoomCode(code);
+
+    for (size_t i = 0; i < g_pinnedRooms.size(); ++i)
+    {
+        if (ShortRoomCode(g_pinnedRooms[i].code) == wanted)
+            return static_cast<int>(i);
+    }
+
+    return -1;
+}
+
+
+void SavePinnedRooms()
+{
+    AppSettings& settings = ReceiverSettings();
+
+    for (size_t i = 0; i < MAX_PINNED_ROOMS; ++i)
+    {
+        std::wstring key = L"SalaFixa" + std::to_wstring(i);
+
+        if (i < g_pinnedRooms.size())
+        {
+            // codigo|nome (o nome sem "|").
+            std::string title = g_pinnedRooms[i].title;
+
+            for (char& c : title)
+            {
+                if (c == '|') c = '/';
+            }
+
+            settings.SetString(
+                key.c_str(),
+                Utf8ToWide(g_pinnedRooms[i].code + "|" + title));
+        }
+        else
+        {
+            settings.SetString(key.c_str(), L"");
+        }
+    }
+}
+
+
+void LoadPinnedRooms()
+{
+    g_pinnedRooms.clear();
+
+    AppSettings& settings = ReceiverSettings();
+
+    for (size_t i = 0; i < MAX_PINNED_ROOMS; ++i)
+    {
+        std::wstring key = L"SalaFixa" + std::to_wstring(i);
+
+        std::string line = WideToUtf8(settings.GetString(key.c_str(), L""));
+
+        size_t bar = line.find('|');
+
+        if (bar == std::string::npos || bar == 0)
+            continue;
+
+        RecentRoom room;
+
+        room.code = line.substr(0, bar);
+        room.title = line.substr(bar + 1);
+
+        g_pinnedRooms.push_back(room);
+    }
+}
+
+
+// Fixa (ou atualiza o nome de) uma sala. false = lista cheia.
+bool PinRoom(
+    const std::string& code,
+    const std::string& title)
+{
+    if (code.empty())
+        return false;
+
+    int index = FindPinnedRoom(code);
+
+    if (index >= 0)
+    {
+        g_pinnedRooms[index].code = code;
+        g_pinnedRooms[index].title = title;
+    }
+    else
+    {
+        if (g_pinnedRooms.size() >= MAX_PINNED_ROOMS)
+            return false;
+
+        RecentRoom room;
+
+        room.code = code;
+        room.title = title;
+
+        g_pinnedRooms.push_back(room);
+    }
+
+    SavePinnedRooms();
+
+    return true;
+}
+
+
+void UnpinRoom(
+    const std::string& code)
+{
+    int index = FindPinnedRoom(code);
+
+    if (index < 0)
+        return;
+
+    g_pinnedRooms.erase(g_pinnedRooms.begin() + index);
+
+    SavePinnedRooms();
+}
+
+
+// Recentes que nao estao fixas (as que aparecem em "Salas
+// recentes"), em indices de g_recentRooms.
+std::vector<size_t> VisibleRecentRooms()
+{
+    std::vector<size_t> visible;
+
+    for (size_t i = 0; i < g_recentRooms.size(); ++i)
+    {
+        if (FindPinnedRoom(g_recentRooms[i].code) < 0)
+            visible.push_back(i);
+    }
+
+    return visible;
+}
+
+
+// Nome conhecido de uma sala (pra recriar com o mesmo nome).
+std::string KnownRoomTitle(
+    const std::string& code)
+{
+    int index = FindPinnedRoom(code);
+
+    if (index >= 0)
+        return g_pinnedRooms[index].title;
+
+    std::string wanted = ShortRoomCode(code);
+
+    for (const RecentRoom& room : g_recentRooms)
+    {
+        if (ShortRoomCode(room.code) == wanted)
+            return room.title;
+    }
+
+    return std::string();
+}
+
+
 // "agora há pouco", "há 3 h", "ontem", "há 5 dias".
 std::string TimeAgo(
     long long when)
@@ -5454,6 +5633,8 @@ void LoadName()
     g_needProfile = name.empty();
 
     LoadRecentRooms();
+
+    LoadPinnedRooms();
 
     if (name.empty())
     {
@@ -5560,7 +5741,7 @@ void HomeWorker(
     }
 
     RoomJoinResult result =
-        g_room.Join(code, name, error);
+        g_room.Join(code, name, title, error);
 
     switch (result)
     {
@@ -5581,9 +5762,11 @@ void HomeWorker(
         {
             // Codigo completo de sala, mas a sala nao existe
             // mais (fecha quando todos saem).
+            // (So acontece com servidor antigo, que nao recria
+            // salas vazias.)
             g_homeWorkerError =
-                "Sala não encontrada. Ela fecha quando todo mundo "
-                "sai - peça um código novo.";
+                "Sala não encontrada. Este servidor não reabre "
+                "salas vazias - peça um código novo.";
 
             g_homeRoomGone = true;
 
@@ -5683,7 +5866,9 @@ void StartHomeWorker(
             create,
             code,
             CurrentName(),
-            std::string(g_roomTitleInput));
+            create
+            ? std::string(g_roomTitleInput)
+            : KnownRoomTitle(code));
 }
 
 
@@ -7873,15 +8058,27 @@ void DrawReceiverUi()
             }
         }
 
-        for (const RecentRoom& room : g_recentRooms)
+        for (size_t index : VisibleRecentRooms())
+        {
+            const RecentRoom& room = g_recentRooms[index];
+
+            RecentRoomEntry entry;
+
+            entry.title = room.title;
+            entry.shortCode = ShortRoomCode(room.code);
+            entry.when = TimeAgo(room.when);
+
+            home.recent.push_back(entry);
+        }
+
+        for (const RecentRoom& room : g_pinnedRooms)
         {
             RecentRoomEntry entry;
 
             entry.title = room.title;
-            entry.shortCode = room.code.substr(0, room.code.find('-'));
-            entry.when = TimeAgo(room.when);
+            entry.shortCode = ShortRoomCode(room.code);
 
-            home.recent.push_back(entry);
+            home.pinned.push_back(entry);
         }
         home.busy = g_homeBusy;
         home.error = g_homeError;
@@ -8222,6 +8419,8 @@ void DrawReceiverUi()
 
             room.title = roomState.title;
 
+            room.pinned = FindPinnedRoom(RoomShareCode()) >= 0;
+
             // Nome da sala mudou: atualiza as salas recentes.
             {
                 static std::string rememberedTitle;
@@ -8234,6 +8433,12 @@ void DrawReceiverUi()
                     if (code == rememberedCode)
                     {
                         RememberRoom(code, roomState.title);
+
+                        // Fixa: o nome novo vale pra ela tambem.
+                        if (FindPinnedRoom(code) >= 0)
+                        {
+                            PinRoom(code, roomState.title);
+                        }
                     }
 
                     rememberedCode = code;
@@ -8299,6 +8504,21 @@ void DrawReceiverUi()
                 if (openShareView)
                 {
                     g_roomView = RoomView::Share;
+                }
+            }
+
+            if (roomActions.togglePin)
+            {
+                std::string code = RoomShareCode();
+
+                // (O alfinete aceso ja mostra o estado: sem aviso.)
+                if (FindPinnedRoom(code) >= 0)
+                {
+                    UnpinRoom(code);
+                }
+                else if (!PinRoom(code, roomState.title))
+                {
+                    AddToast("Já há 10 salas fixas: desafixe uma na tela inicial");
                 }
             }
 
@@ -8843,21 +9063,58 @@ void DrawReceiverUi()
         g_clipboardDismissed = g_clipboardInvite;
     }
 
-    if (homeActions.joinRecent >= 0 &&
-        homeActions.joinRecent < static_cast<int>(g_recentRooms.size()))
+    // (Os indices das recentes sao das que aparecem - sem as fixas.)
+    {
+        std::vector<size_t> visible = VisibleRecentRooms();
+
+        auto recentAt =
+            [&](int shown) -> const RecentRoom*
+            {
+                return shown >= 0 && shown < static_cast<int>(visible.size())
+                    ? &g_recentRooms[visible[shown]]
+                    : nullptr;
+            };
+
+        if (const RecentRoom* room = recentAt(homeActions.joinRecent))
+        {
+            strncpy_s(g_homeCodeInput, room->code.c_str(), _TRUNCATE);
+
+            homeActions.enter = true;
+        }
+
+        if (const RecentRoom* room = recentAt(homeActions.pinRecent))
+        {
+            if (!PinRoom(room->code, room->title))
+            {
+                g_homeError = "Já há 10 salas fixas: desafixe uma antes.";
+            }
+        }
+
+        if (const RecentRoom* room = recentAt(homeActions.forgetRecent))
+        {
+            std::string code = room->code;
+
+            ForgetRoom(code);
+        }
+    }
+
+    if (homeActions.joinPinned >= 0 &&
+        homeActions.joinPinned < static_cast<int>(g_pinnedRooms.size()))
     {
         strncpy_s(
             g_homeCodeInput,
-            g_recentRooms[homeActions.joinRecent].code.c_str(),
+            g_pinnedRooms[homeActions.joinPinned].code.c_str(),
             _TRUNCATE);
 
         homeActions.enter = true;
     }
 
-    if (homeActions.forgetRecent >= 0 &&
-        homeActions.forgetRecent < static_cast<int>(g_recentRooms.size()))
+    if (homeActions.unpin >= 0 &&
+        homeActions.unpin < static_cast<int>(g_pinnedRooms.size()))
     {
-        ForgetRoom(g_recentRooms[homeActions.forgetRecent].code);
+        std::string code = g_pinnedRooms[homeActions.unpin].code;
+
+        UnpinRoom(code);
     }
 
     // Link de convite clicado: preenche o codigo e entra (se ja

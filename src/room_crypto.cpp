@@ -217,6 +217,40 @@ std::string RoomSaltGenerate()
 }
 
 
+std::string RoomSaltForCode(
+    const std::string& code)
+{
+    std::string message = "colae-sal-v1|" + code;
+
+    uint8_t salt[16];
+
+    crypto_blake2b(
+        salt, sizeof(salt),
+        reinterpret_cast<const uint8_t*>(message.data()), message.size());
+
+    return CryptoToHex(salt, sizeof(salt));
+}
+
+
+std::string RoomVerifier(
+    const RoomKey& key)
+{
+    if (!key.valid)
+        return std::string();
+
+    std::string message = "colae-verificador-v1";
+
+    uint8_t out[32];
+
+    crypto_blake2b_keyed(
+        out, sizeof(out),
+        key.key, sizeof(key.key),
+        reinterpret_cast<const uint8_t*>(message.data()), message.size());
+
+    return CryptoToHex(out, sizeof(out));
+}
+
+
 bool RoomKeyDerive(
     const std::string& secret,
     const std::string& saltHex,

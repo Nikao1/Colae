@@ -326,12 +326,19 @@ enum class RoomJoinResult
 // saltHex: sal da chave da sala (vazio = sala sem criptografia
 // de ponta a ponta - nao usado mais por esta versao).
 // title: nome da sala (ja trancado; vazio = sem nome).
+// verifier: comprovante da chave (RoomVerifier; quem entra
+// depois precisa mandar o mesmo). wantedCode: recriar uma sala
+// que esvaziou com o mesmo codigo (vazio = codigo novo);
+// outCodeInUse = alguem recriou antes (entrar nela).
 bool SignalingCreateRoom(
     const std::string& name,
     const std::string& title,
     const std::string& saltHex,
+    const std::string& verifier,
+    const std::string& wantedCode,
     RoomMembership& outMembership,
     RoomState& outState,
+    bool& outCodeInUse,
     std::string& outError
 );
 
@@ -356,6 +363,7 @@ RoomJoinResult SignalingJoinRoom(
     const std::string& code,
     const std::string& name,
     bool encrypted,
+    const std::string& verifier,
     RoomMembership& outMembership,
     RoomState& outState,
     std::string& outError

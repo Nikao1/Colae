@@ -56,6 +56,22 @@ std::string RoomSecretGenerate();
 // Sal novo (16 bytes, em hex).
 std::string RoomSaltGenerate();
 
+// Sal de uma sala RECRIADA (a sala sumiu do servidor quando
+// todos sairam e alguem entrou de novo pelo convite): tirado so
+// do codigo publico (nunca do segredo, que continua sendo o que
+// protege a chave). Assim qualquer pessoa com o convite chega a
+// mesma chave e a sala "fixa" volta sempre igual.
+std::string RoomSaltForCode(
+    const std::string& code
+);
+
+// Comprovante de que quem entra conhece o segredo: tirado da
+// chave (de mao unica - o servidor guarda e compara, mas nao
+// consegue voltar a chave). 64 caracteres hex.
+std::string RoomVerifier(
+    const RoomKey& key
+);
+
 // Chave da sala (Argon2id, ~16 MB, alguns centesimos de
 // segundo - chamar fora da thread da janela).
 bool RoomKeyDerive(

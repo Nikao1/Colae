@@ -62,6 +62,8 @@ A ideia é ser o contrário de pesado e de "passa tudo pelo servidor de alguém"
   microfone aberto, atalhos globais (funcionam com o jogo aberto), volume por
   pessoa e indicador de quem está falando.
 - **Chat** da sala, foto de perfil e nome da sala — tudo criptografado.
+- **Salas fixas**: o convite nunca vence; a sala volta com o mesmo código quando
+  alguém entra de novo, sem o servidor guardar nada.
 - Tema escuro e claro, barra de controles que some sozinha sobre o vídeo,
   painel lateral de pessoas e chat, opção de continuar em segundo plano (bandeja).
 - **Atualização com um clique**, conferindo a assinatura digital do autor antes

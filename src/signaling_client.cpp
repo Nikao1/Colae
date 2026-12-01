@@ -1396,10 +1396,15 @@ bool SignalingCreateRoom(
     const std::string& name,
     const std::string& title,
     const std::string& saltHex,
+    const std::string& verifier,
+    const std::string& wantedCode,
     RoomMembership& outMembership,
     RoomState& outState,
+    bool& outCodeInUse,
     std::string& outError)
 {
+    outCodeInUse = false;
+
     DWORD status = 0;
 
     std::string response;
@@ -1410,12 +1415,25 @@ bool SignalingCreateRoom(
                 (saltHex.empty() ? std::string()
                                  : "&e2e=1&salt=" + saltHex) +
                 (title.empty() ? std::string()
-                               : "&title=" + UrlEncode(title)),
+                               : "&title=" + UrlEncode(title)) +
+                (verifier.empty() ? std::string()
+                                  : "&verifier=" + verifier) +
+                (wantedCode.empty() ? std::string()
+                                    : "&code=" + wantedCode),
             "code",
             status,
             response,
             outError))
     {
+        return false;
+    }
+
+    if (status == 409 && !wantedCode.empty())
+    {
+        outCodeInUse = true;
+
+        outError = "o codigo da sala esta em uso";
+
         return false;
     }
 
@@ -1516,6 +1534,7 @@ RoomJoinResult SignalingJoinRoom(
     const std::string& code,
     const std::string& name,
     bool encrypted,
+    const std::string& verifier,
     RoomMembership& outMembership,
     RoomState& outState,
     std::string& outError)
@@ -1527,7 +1546,9 @@ RoomJoinResult SignalingJoinRoom(
     if (!HttpPostWaking(
             "/rooms/" + code + "/join",
             "name=" + UrlEncode(name) +
-                (encrypted ? "&e2e=1" : ""),
+                (encrypted ? "&e2e=1" : "") +
+                (verifier.empty() ? std::string()
+                                  : "&verifier=" + verifier),
             "member_id",
             status,
             response,
@@ -1544,6 +1565,10 @@ RoomJoinResult SignalingJoinRoom(
 
     if (status == 409)
         return RoomJoinResult::Full;
+
+    // Comprovante errado: o segredo do convite nao confere.
+    if (status == 403)
+        return RoomJoinResult::WrongKey;
 
     if (status == 426)
         return RoomJoinResult::NeedsKey;

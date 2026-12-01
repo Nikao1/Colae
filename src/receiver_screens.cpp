@@ -671,74 +671,115 @@ void DrawHomeScreen(
     }
 
 
-    // ---------------- Salas recentes ----------------
+    // ---------------- Salas fixas e recentes ----------------
 
-    if (!model.recent.empty())
-    {
-        ImGui::Spacing();
-
-        UiFieldLabel("Salas recentes");
-
-        float enterWidth =
-            ImGui::CalcTextSize("Entrar").x + style.FramePadding.x * 4.0f;
-
-        float forget = ImGui::GetFrameHeight();
-
-        for (size_t i = 0; i < model.recent.size(); ++i)
+    // Uma linha por sala: nome  codigo · quando  [Entrar] [fixar] [x]
+    auto roomList =
+        [&](const char* label,
+            const std::vector<RecentRoomEntry>& rooms,
+            bool pinnedList,
+            int& outJoin,
+            int& outPin,
+            int& outRemove)
         {
-            const RecentRoomEntry& room = model.recent[i];
+            if (rooms.empty())
+                return;
 
-            ImGui::PushID(static_cast<int>(i));
+            ImGui::Spacing();
 
-            // Uma linha: nome  codigo · quando  [Entrar] [x]
-            float textWidth =
-                ImGui::GetContentRegionAvail().x - enterWidth - forget -
-                style.ItemSpacing.x * 3.0f;
+            UiFieldLabel(label);
 
-            std::string detail = room.shortCode + "  ·  " + room.when;
+            float enterWidth =
+                ImGui::CalcTextSize("Entrar").x + style.FramePadding.x * 4.0f;
 
-            float detailWidth = ImGui::CalcTextSize(detail.c_str()).x;
+            float icon = ImGui::GetFrameHeight();
 
-            ImGui::AlignTextToFramePadding();
+            // Fixas: [Entrar][desafixar]. Recentes: [Entrar][fixar][x].
+            float iconsWidth =
+                pinnedList ? icon : icon * 2.0f + style.ItemSpacing.x;
 
-            ImGui::TextUnformatted(
-                FitText(room.title.empty() ? "Sala sem nome" : room.title,
-                        (std::max)(60.0f, textWidth - detailWidth - style.ItemSpacing.x * 2.0f)).c_str());
-
-            ImGui::SameLine(0.0f, style.ItemSpacing.x * 2.0f);
-
-            ImGui::PushStyleColor(ImGuiCol_Text, UiColorMuted());
-            ImGui::TextUnformatted(detail.c_str());
-            ImGui::PopStyleColor();
-
-            ImGui::SameLine(
-                ImGui::GetContentRegionMax().x - enterWidth - forget -
-                style.ItemSpacing.x);
-
-            ImGui::BeginDisabled(model.busy);
-
-            if (UiButton("Entrar", ImVec2(enterWidth, 0.0f)))
+            for (size_t i = 0; i < rooms.size(); ++i)
             {
-                actions.joinRecent = static_cast<int>(i);
+                const RecentRoomEntry& room = rooms[i];
+
+                ImGui::PushID(pinnedList ? 1000 + static_cast<int>(i) : static_cast<int>(i));
+
+                float textWidth =
+                    ImGui::GetContentRegionAvail().x - enterWidth - iconsWidth -
+                    style.ItemSpacing.x * 3.0f;
+
+                std::string detail =
+                    room.when.empty() ? room.shortCode : room.shortCode + "  ·  " + room.when;
+
+                float detailWidth = ImGui::CalcTextSize(detail.c_str()).x;
+
+                ImGui::AlignTextToFramePadding();
+
+                ImGui::TextUnformatted(
+                    FitText(room.title.empty() ? "Sala sem nome" : room.title,
+                            (std::max)(60.0f, textWidth - detailWidth - style.ItemSpacing.x * 2.0f)).c_str());
+
+                ImGui::SameLine(0.0f, style.ItemSpacing.x * 2.0f);
+
+                ImGui::PushStyleColor(ImGuiCol_Text, UiColorMuted());
+                ImGui::TextUnformatted(detail.c_str());
+                ImGui::PopStyleColor();
+
+                ImGui::SameLine(
+                    ImGui::GetContentRegionMax().x - enterWidth - iconsWidth -
+                    style.ItemSpacing.x);
+
+                ImGui::BeginDisabled(model.busy);
+
+                if (UiButton("Entrar", ImVec2(enterWidth, 0.0f)))
+                {
+                    outJoin = static_cast<int>(i);
+                }
+
+                ImGui::EndDisabled();
+
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+                ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+
+                ImGui::SameLine();
+
+                if (pinnedList)
+                {
+                    if (UiIconButton("##desafixar", UiIcon::Pin, "Desafixar", true))
+                    {
+                        outPin = static_cast<int>(i);
+                    }
+                }
+                else
+                {
+                    if (UiIconButton("##fixar", UiIcon::PinOff, "Fixar"))
+                    {
+                        outPin = static_cast<int>(i);
+                    }
+
+                    ImGui::SameLine();
+
+                    if (UiIconButton("##esquecer", UiIcon::Close, "Tirar da lista"))
+                    {
+                        outRemove = static_cast<int>(i);
+                    }
+                }
+
+                ImGui::PopStyleVar();
+                ImGui::PopStyleColor();
+
+                ImGui::PopID();
             }
+        };
 
-            ImGui::EndDisabled();
+    {
+        int unused = -1;
 
-            ImGui::SameLine();
+        roomList("Salas fixas", model.pinned, true,
+                 actions.joinPinned, actions.unpin, unused);
 
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
-
-            if (UiIconButton("##esquecer", UiIcon::Close, "Tirar da lista"))
-            {
-                actions.forgetRecent = static_cast<int>(i);
-            }
-
-            ImGui::PopStyleVar();
-            ImGui::PopStyleColor();
-
-            ImGui::PopID();
-        }
+        roomList("Salas recentes", model.recent, false,
+                 actions.joinRecent, actions.pinRecent, actions.forgetRecent);
     }
 
     ImGui::Spacing();
@@ -1412,10 +1453,14 @@ void DrawRoomScreen(
 
     ImGui::SameLine();
 
+    // Icones centrados na altura das letras do titulo (o retangulo
+    // do texto inclui o espaco das letras que descem, como o "g").
+    float iconsY =
+        (titleTop + titleBottom - ImGui::GetFrameHeight()) * 0.5f -
+        2.0f * UiScale();
+
     ImGui::SetCursorScreenPos(
-        ImVec2(
-            ImGui::GetCursorScreenPos().x,
-            (titleTop + titleBottom - ImGui::GetFrameHeight()) * 0.5f));
+        ImVec2(ImGui::GetCursorScreenPos().x, iconsY));
 
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
@@ -1432,6 +1477,21 @@ void DrawRoomScreen(
         titleBuffer[sizeof(titleBuffer) - 1] = '\0';
 
         ImGui::OpenPopup("##nomesala");
+    }
+
+    // Fixar: a sala fica na tela inicial e o convite nunca vence.
+    // (Posicao explicita: um SameLine aqui herdaria o alinhamento
+    // pela linha de base do titulo e desceria o botao.)
+    ImGui::SetCursorScreenPos(
+        ImVec2(ImGui::GetItemRectMax().x + 2.0f * UiScale(), iconsY));
+
+    if (UiIconButton(
+            "##fixarsala",
+            model.pinned ? UiIcon::Pin : UiIcon::PinOff,
+            model.pinned ? "Desafixar" : "Fixar na tela inicial",
+            model.pinned))
+    {
+        actions.togglePin = true;
     }
 
     ImGui::PopStyleVar();

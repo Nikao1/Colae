@@ -144,12 +144,17 @@ bool RoomClient::Create(
         ? std::string()
         : RoomSealText(key, CONTEXT_TITLE, TruncateUtf8(title, 32));
 
+    bool codeInUse = false;
+
     if (!SignalingCreateRoom(
             sealedName,
             sealedTitle,
             salt,
+            RoomVerifier(key),
+            std::string(),
             membership,
             state,
+            codeInUse,
             outError))
     {
         return false;
@@ -162,6 +167,7 @@ bool RoomClient::Create(
     m_key = key;
     m_secret = secret;
     m_name = sealedName;
+    m_plainName = name;
     m_membership = membership;
     m_state = state;
     m_wanted = Presenting{};
@@ -198,9 +204,173 @@ bool RoomClient::Create(
 }
 
 
+// ------------------------------------------------------------
+// Enter: entra na sala - ou, se ela esvaziou e sumiu do servidor,
+// recria com o MESMO codigo (o convite continua valendo: salas
+// "fixas"). Bloqueia (rede + Argon2id).
+// ------------------------------------------------------------
+
+RoomJoinResult RoomClient::Enter(
+    const std::string& roomCode,
+    const std::string& secret,
+    const std::string& plainName,
+    const std::string& titleIfRecreated,
+    RoomKey& outKey,
+    std::string& outSealedName,
+    RoomMembership& outMembership,
+    RoomState& outState,
+    std::string& outError)
+{
+    // Duas voltas: se alguem recriar a sala no mesmo instante
+    // (codigo em uso), entra na dele.
+    for (int attempt = 0; attempt < 2; ++attempt)
+    {
+        outKey = RoomKey{};
+
+        bool encrypted = false;
+
+        std::string salt;
+
+        RoomJoinResult result =
+            SignalingRoomInfo(roomCode, encrypted, salt, outError);
+
+        if (result == RoomJoinResult::NotFound &&
+            secret.size() == ROOM_SECRET_LENGTH)
+        {
+            // A sala esvaziou: recria (sal tirado do codigo, entao
+            // qualquer um com o convite chega a mesma chave).
+            std::string fixedSalt = RoomSaltForCode(roomCode);
+
+            if (!RoomKeyDerive(secret, fixedSalt, outKey))
+            {
+                outError = "falha ao gerar a chave da sala";
+
+                return RoomJoinResult::Error;
+            }
+
+            outSealedName =
+                RoomSealText(outKey, CONTEXT_NAME, TruncateUtf8(plainName, 32));
+
+            std::string sealedTitle =
+                titleIfRecreated.empty()
+                ? std::string()
+                : RoomSealText(outKey, CONTEXT_TITLE, TruncateUtf8(titleIfRecreated, 32));
+
+            bool codeInUse = false;
+
+            if (SignalingCreateRoom(
+                    outSealedName,
+                    sealedTitle,
+                    fixedSalt,
+                    RoomVerifier(outKey),
+                    roomCode,
+                    outMembership,
+                    outState,
+                    codeInUse,
+                    outError))
+            {
+                // Servidor antigo ignora o codigo pedido e cria outra
+                // sala: sai dela (nao e a do convite).
+                if (outMembership.code != roomCode)
+                {
+                    std::string ignored;
+
+                    SignalingRoomLeave(outMembership, ignored);
+
+                    std::cout << "Sala: o servidor nao recria salas (versao antiga).\n";
+
+                    return RoomJoinResult::NotFound;
+                }
+
+                std::cout << "Sala recriada: " << roomCode << "\n";
+
+                return RoomJoinResult::Joined;
+            }
+
+            if (codeInUse)
+                continue;
+
+            return RoomJoinResult::Error;
+        }
+
+        if (result != RoomJoinResult::Joined)
+            return result;
+
+        if (encrypted)
+        {
+            if (secret.empty())
+                return RoomJoinResult::NeedsKey;
+
+            if (!RoomKeyDerive(secret, salt, outKey))
+            {
+                outError = "falha ao gerar a chave da sala";
+
+                return RoomJoinResult::Error;
+            }
+        }
+
+        outSealedName =
+            RoomSealText(outKey, CONTEXT_NAME, TruncateUtf8(plainName, 32));
+
+        result =
+            SignalingJoinRoom(
+                roomCode,
+                outSealedName,
+                encrypted,
+                encrypted ? RoomVerifier(outKey) : std::string(),
+                outMembership,
+                outState,
+                outError);
+
+        if (result != RoomJoinResult::Joined)
+            return result;
+
+        // Sala sem comprovante (criada por versao antiga): segredo
+        // errado = os nomes de quem ja esta la nao abrem. Sai e
+        // avisa.
+        if (encrypted)
+        {
+            bool anyOther = false;
+            bool anyOpened = false;
+
+            for (const RoomMember& member : outState.members)
+            {
+                if (member.id == outMembership.memberId)
+                    continue;
+
+                anyOther = true;
+
+                std::string plain;
+
+                if (RoomOpenText(outKey, CONTEXT_NAME, member.name, plain))
+                {
+                    anyOpened = true;
+                }
+            }
+
+            if (anyOther && !anyOpened)
+            {
+                std::string ignored;
+
+                SignalingRoomLeave(outMembership, ignored);
+
+                return RoomJoinResult::WrongKey;
+            }
+        }
+
+        return RoomJoinResult::Joined;
+    }
+
+    outError = "a sala estava sendo recriada ao mesmo tempo; tente de novo";
+
+    return RoomJoinResult::Error;
+}
+
+
 RoomJoinResult RoomClient::Join(
     const std::string& code,
     const std::string& name,
+    const std::string& titleIfRecreated,
     std::string& outError)
 {
     RoomMembership membership;
@@ -213,83 +383,16 @@ RoomJoinResult RoomClient::Join(
     if (!ParseRoomInvite(code, roomCode, secret))
         return RoomJoinResult::NotFound;
 
-    // A sala existe? Tem criptografia de ponta a ponta?
-    bool encrypted = false;
-
-    std::string salt;
-
-    RoomJoinResult result =
-        SignalingRoomInfo(roomCode, encrypted, salt, outError);
-
-    if (result != RoomJoinResult::Joined)
-        return result;
-
     RoomKey key;
 
-    if (encrypted)
-    {
-        if (secret.empty())
-            return RoomJoinResult::NeedsKey;
+    std::string sealedName;
 
-        if (!RoomKeyDerive(secret, salt, key))
-        {
-            outError = "falha ao gerar a chave da sala";
-
-            return RoomJoinResult::Error;
-        }
-    }
-    else
-    {
-        // Sala criada por versao antiga: sem segredo.
-        secret.clear();
-    }
-
-    std::string sealedName =
-        RoomSealText(key, CONTEXT_NAME, TruncateUtf8(name, 32));
-
-    result =
-        SignalingJoinRoom(
-            roomCode,
-            sealedName,
-            encrypted,
-            membership,
-            state,
-            outError);
+    RoomJoinResult result =
+        Enter(roomCode, secret, name, titleIfRecreated,
+              key, sealedName, membership, state, outError);
 
     if (result != RoomJoinResult::Joined)
         return result;
-
-    // Segredo errado: os nomes de quem ja esta na sala nao
-    // abrem. Sai e avisa.
-    if (encrypted)
-    {
-        bool anyOther = false;
-        bool anyOpened = false;
-
-        for (const RoomMember& member : state.members)
-        {
-            if (member.id == membership.memberId)
-                continue;
-
-            anyOther = true;
-
-            std::string plain;
-
-            if (RoomOpenText(key, CONTEXT_NAME, member.name, plain))
-            {
-                anyOpened = true;
-            }
-        }
-
-        if (anyOther && !anyOpened)
-        {
-            std::string ignored;
-
-            SignalingRoomLeave(membership, ignored);
-
-            return RoomJoinResult::WrongKey;
-        }
-    }
 
     OpenState(state, key);
 
@@ -298,6 +401,7 @@ RoomJoinResult RoomClient::Join(
     m_key = key;
     m_secret = secret;
     m_name = sealedName;
+    m_plainName = name;
     m_membership = membership;
     m_state = state;
     m_wanted = Presenting{};
@@ -328,7 +432,7 @@ RoomJoinResult RoomClient::Join(
     std::cout
         << "Entrou na sala "
         << roomCode
-        << (encrypted ? " (criptografada)" : "")
+        << (key.valid ? " (criptografada)" : "")
         << " ("
         << state.members.size()
         << " pessoas)\n";
@@ -800,24 +904,29 @@ void RoomClient::Loop()
             // O servidor esqueceu a gente (ex.: o PC dormiu, ou
             // o servidor reiniciou e a sala sumiu). Tenta voltar
             // pra mesma sala uma vez.
-            std::string name;
+            // (Se a sala sumiu - ex.: o servidor reiniciou -, ela e
+            // recriada com o mesmo codigo e os outros voltam pra ela.)
+            std::string plainName;
+            std::string secret;
+            std::string title;
 
             {
                 std::lock_guard<std::mutex> lock(m_mutex);
 
-                name = m_name;
+                plainName = m_plainName;
+                secret = m_secret;
+                title = m_state.title;
             }
 
             RoomMembership again;
 
+            RoomKey newKey;
+
+            std::string sealedName;
+
             RoomJoinResult result =
-                SignalingJoinRoom(
-                    membership.code,
-                    name,
-                    key.valid,
-                    again,
-                    state,
-                    error);
+                Enter(membership.code, secret, plainName, title,
+                      newKey, sealedName, again, state, error);
 
             if (result == RoomJoinResult::Joined)
             {
@@ -828,10 +937,14 @@ void RoomClient::Loop()
 
                 m_offline = false;
 
+                key = newKey;
+
                 std::lock_guard<std::mutex> lock(m_mutex);
 
                 OpenState(state, key);
 
+                m_key = key;
+                m_name = sealedName;
                 m_membership = again;
                 m_state = state;
 

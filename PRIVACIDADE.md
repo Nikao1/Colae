@@ -53,10 +53,20 @@ saem). O servidor não guarda registro de uso.
 
 ## O que fica no seu computador
 
-Na pasta `%APPDATA%\Colae`: seu nome, sua foto, suas configurações e a lista
-das últimas salas em que você entrou (com o código completo, para você voltar
-com um clique). Nada disso é enviado a ninguém. Para apagar, é só apagar a
-pasta.
+Na pasta `%APPDATA%\Colae`: seu nome, sua foto, suas configurações, a lista
+das últimas salas em que você entrou e as suas **salas fixas** (com o código
+completo e o nome da sala, para você voltar com um clique). Nada disso é
+enviado a ninguém. Para apagar, é só apagar a pasta.
+
+## Salas fixas (convites que não vencem)
+
+Quando todos saem, a sala some do servidor, como sempre. Se alguém entrar de
+novo pelo convite, o Colaê **recria a sala com o mesmo código**. O servidor
+continua sem guardar nada entre uma vez e outra, e nunca recebe o segredo do
+convite. Para garantir que só quem tem o convite inteiro entra numa sala
+recriada, o programa manda ao servidor um **comprovante** tirado da chave da
+sala, que é de mão única: o servidor consegue conferir, mas não consegue
+voltar à chave.
 
 ## Servidor
 

@@ -1512,13 +1512,24 @@ void UiIconAtEx(
     case UiIcon::Pin:
     case UiIcon::PinOff:
     {
-        draw->AddCircle(P(0.0f, -0.4f), h * 0.42f, color, 16, t);
-        draw->AddLine(P(0.0f, 0.02f), P(0.0f, 0.95f), color, t);
+        // Haste como retangulo alinhado ao pixel e a cabeca centrada
+        // exatamente sobre ela (com linhas, o arredondamento do
+        // anti-aliasing deixava o alfinete "torto").
+        float stem = (std::max)(1.0f, std::round(t));
+        float left = std::round(c.x - stem * 0.5f);
+        float mid = left + stem * 0.5f;
+
+        ImVec2 head(mid, std::round(c.y - 0.4f * h) + 0.5f);
+
+        draw->AddRectFilled(
+            ImVec2(left, head.y + h * 0.40f),
+            ImVec2(left + stem, c.y + 0.95f * h),
+            color);
 
         if (icon == UiIcon::Pin)
-        {
-            draw->AddCircleFilled(P(0.0f, -0.4f), h * 0.42f, color, 16);
-        }
+            draw->AddCircleFilled(head, h * 0.44f, color, 20);
+        else
+            draw->AddCircle(head, h * 0.42f - t * 0.5f, color, 20, t);
 
         break;
     }

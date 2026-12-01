@@ -47,9 +47,13 @@ public:
         const std::string& title
     );
 
+    // Sala que esvaziou (sumiu do servidor) e recriada com o mesmo
+    // codigo - o convite continua valendo. titleIfRecreated = nome
+    // da sala a usar nesse caso (vazio = sem nome).
     RoomJoinResult Join(
         const std::string& code,
         const std::string& name,
+        const std::string& titleIfRecreated,
         std::string& outError
     );
 
@@ -198,9 +202,24 @@ private:
     std::atomic<bool> m_offline{ false };
     std::atomic<uint64_t> m_heartbeats{ 0 };
 
+    // Entra ou recria (ver Join). Fora da trava.
+    RoomJoinResult Enter(
+        const std::string& roomCode,
+        const std::string& secret,
+        const std::string& plainName,
+        const std::string& titleIfRecreated,
+        RoomKey& outKey,
+        std::string& outSealedName,
+        RoomMembership& outMembership,
+        RoomState& outState,
+        std::string& outError
+    );
+
     // Protegidos por m_mutex
-    // Nome desta pessoa como vai pro servidor (ja trancado).
+    // Nome desta pessoa como vai pro servidor (ja trancado) e o
+    // original (pra entrar de novo se a sala for recriada).
     std::string m_name;
+    std::string m_plainName;
 
     // Criptografia de ponta a ponta: chave da sala e o segredo
     // (parte do codigo depois do traco). Sem chave = sala de

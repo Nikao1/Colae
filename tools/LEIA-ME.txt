@@ -41,8 +41,13 @@ Tela inicial:
 - Copiou um convite de sala? Ao abrir o programa aparece
   "Convite copiado" com o botão Entrar.
 - Salas recentes: as últimas 5 salas em que você entrou, para
-  voltar com um clique (ficam salvas só neste PC; a sala some
-  da lista se já tiver fechado).
+  voltar com um clique (ficam salvas só neste PC).
+- Salas fixas: o alfinete (na sala ou na lista de recentes) fixa
+  a sala na tela inicial, sem limite de tempo. O convite de
+  qualquer sala continua valendo mesmo depois de todo mundo
+  sair: quem entrar primeiro abre a sala de novo, com o mesmo
+  código, e os outros chegam nela. Chat e transmissões não ficam
+  guardados - a sala volta vazia.
 - "Testar microfone" abre o teste do microfone sem entrar em
   sala nenhuma.
 

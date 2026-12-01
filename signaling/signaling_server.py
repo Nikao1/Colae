@@ -43,15 +43,22 @@ escolhe quem ver). A sala so guarda quem esta nela e o codigo de
 SESSAO de cada um que transmite - quem assiste entra nessa
 sessao pelo fluxo normal acima ("join"/"announce"):
 
-    POST /rooms                       name, [e2e=1, salt, title]
+    POST /rooms                       name, [e2e=1, salt, title,
+                                       verifier, code]
                                       -> code, member_id, token,
                                          ttl + estado da sala
+        code (opcional): recriar uma sala que esvaziou com o MESMO
+        codigo (o convite antigo continua valendo). 409 se o
+        codigo estiver em uso.
+        verifier (opcional, 64 hex): comprovante tirado da chave da
+        sala (de mao unica). Quem entra depois precisa mandar o
+        mesmo - sem o segredo do convite, nao entra.
     POST /rooms/<code>/info           -> e2e (0|1), [salt]
     GET  /j                           pagina do link de convite
                                       (/j#RWRSAP-K7F9QM2X abre o
                                       programa; o codigo depois do
                                       # nao chega aqui)
-    POST /rooms/<code>/join           name, [e2e=1]
+    POST /rooms/<code>/join           name, [e2e=1, verifier]
                                       -> member_id, token, ttl +
                                          estado da sala
 
@@ -294,6 +301,16 @@ def _field(room, text, plain_limit, sealed_limit):
     if room.get("e2e"):
         return _sealed(text, sealed_limit)
     return _clean_text(text, plain_limit)
+
+
+def _valid_code(code):
+    return (len(code) == CODE_LENGTH and
+            all(c in CODE_ALPHABET for c in code))
+
+
+def _valid_hex(text, size):
+    return (len(text) == size and
+            all(c in "0123456789abcdefABCDEF" for c in text))
 
 
 def _new_code():
@@ -857,13 +874,31 @@ class Handler(BaseHTTPRequestHandler):
         title = self._room_title_field(form, e2e)
         if title is None:
             return self._error(400, "invalid_fields")
+        verifier = form.get("verifier", "")
+        if verifier and (not e2e or not _valid_hex(verifier, 64)):
+            return self._error(400, "invalid_fields")
+        wanted = form.get("code", "").upper()
+        if wanted and (not e2e or not verifier or
+                       not _valid_code(wanted)):
+            return self._error(400, "invalid_fields")
         with _lock:
             if len(_rooms) >= MAX_ROOMS:
                 return self._error(503, "server_full")
-            code = _new_code()
+            if wanted:
+                # Recriando uma sala que esvaziou: mesmo codigo.
+                if wanted in _rooms or wanted in _sessions:
+                    return self._error(409, "code_in_use")
+                code = wanted
+            else:
+                code = _new_code()
             room = {"members": {}, "chat": [], "next_chat_id": 1,
                     "next_thumb": 1, "e2e": e2e, "title": title,
-                    "salt": salt.lower() if e2e else ""}
+                    "salt": salt.lower() if e2e else "",
+                    "verifier": verifier.lower(),
+                    # Sala recriada: so entra quem manda o
+                    # comprovante. Sala nova: versoes antigas (sem
+                    # comprovante) ainda entram.
+                    "verifier_required": bool(wanted)}
             _rooms[code] = room
             member_id, token = self._add_member(room, name)
             fields = {"code": code, "member_id": member_id,
@@ -894,6 +929,16 @@ class Handler(BaseHTTPRequestHandler):
             # os nomes/chat - recusa com um codigo proprio.
             if e2e and form.get("e2e") != "1":
                 return self._error(426, "upgrade_required")
+            # Sala com comprovante: so entra quem tem o segredo
+            # (versao antiga, sem comprovante: pede atualizar).
+            verifier = room.get("verifier", "")
+            if verifier:
+                sent = form.get("verifier", "").lower()
+                if not sent:
+                    if room.get("verifier_required"):
+                        return self._error(426, "upgrade_required")
+                elif not secrets.compare_digest(verifier, sent):
+                    return self._error(403, "wrong_key")
             name = self._room_name(form, e2e)
             if name is None:
                 return self._error(400, "invalid_fields")
