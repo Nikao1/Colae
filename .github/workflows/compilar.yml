@@ -33,7 +33,7 @@ jobs:
 
     steps:
       - name: Baixar o código
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Instalar o Inno Setup (instalador)
         run: choco install innosetup --no-progress -y
@@ -52,7 +52,7 @@ jobs:
       # baixado aqui com novas tentativas; o CMake confere o SHA-256.
       - name: Cache do RNNoise
         id: cache-rnnoise
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: deps-cache
           key: rnnoise-0.2
@@ -82,7 +82,7 @@ jobs:
           powershell -ExecutionPolicy Bypass -File tools\empacotar.ps1 -Ffmpeg "$env:GITHUB_WORKSPACE\ffmpeg\ffmpeg-$env:FFMPEG_VERSION-essentials_build\bin\ffmpeg.exe"
 
       - name: Guardar o .zip e o instalador
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Colae-windows
           path: |
