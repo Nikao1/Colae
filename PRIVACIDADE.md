@@ -70,4 +70,4 @@ escolha-o em Configurações → Geral → Servidor de sinalização.
 ## Contato
 
 Dúvidas sobre privacidade: abra uma issue em
-https://github.com/Nikao1/stream-project/issues
+https://github.com/Nikao1/Colae/issues

@@ -28,7 +28,7 @@ namespace
 {
 
 constexpr const char* RELEASES_PAGE =
-    "https://github.com/Nikao1/stream-project/releases";
+    "https://github.com/Nikao1/Colae/releases";
 
 // Instalador maior que isso nao e nosso (o normal e ~10 MB).
 constexpr size_t MAX_INSTALLER_BYTES = 200u * 1024u * 1024u;

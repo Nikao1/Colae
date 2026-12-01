@@ -34,7 +34,7 @@ BEGIN
             VALUE "OriginalFilename", "Colae.exe"
             VALUE "ProductName",      "Colaê"
             VALUE "ProductVersion",   STREAM_APP_VERSION
-            VALUE "Comments",         "https://github.com/Nikao1/stream-project"
+            VALUE "Comments",         "https://github.com/Nikao1/Colae"
         END
     END
 

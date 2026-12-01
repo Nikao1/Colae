@@ -37,9 +37,9 @@ AppVersion={#AppVersion}
 AppVerName=Colaê {#AppVersion}
 AppPublisher=Nikao1
 AppCopyright=© 2026 Nikao1 - licença MIT
-AppPublisherURL=https://github.com/Nikao1/stream-project
-AppSupportURL=https://github.com/Nikao1/stream-project/issues
-AppUpdatesURL=https://github.com/Nikao1/stream-project/releases
+AppPublisherURL=https://github.com/Nikao1/Colae
+AppSupportURL=https://github.com/Nikao1/Colae/issues
+AppUpdatesURL=https://github.com/Nikao1/Colae/releases
 
 ; So para este usuario, sem administrador.
 PrivilegesRequired=lowest

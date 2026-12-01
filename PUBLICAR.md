@@ -104,7 +104,7 @@ fica com você:
    ```
 
 3. Crie o **release** `vx.y.z` no GitHub
-   (https://github.com/Nikao1/stream-project/releases/new) e anexe:
+   (https://github.com/Nikao1/Colae/releases/new) e anexe:
    - `dist\Instalar-Colae-x.y.z.exe` (é o que a atualização baixa, então
      **não renomeie**);
    - `dist\Colae-x.y.z-windows.zip`.

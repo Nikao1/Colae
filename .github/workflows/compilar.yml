@@ -47,8 +47,37 @@ jobs:
           if ($hash -ne $env:FFMPEG_SHA256) { throw "SHA-256 do FFmpeg nao confere: $hash" }
           Expand-Archive ffmpeg.zip -DestinationPath ffmpeg
 
+      # O pacote do RNNoise vem dos "releases" do GitHub, cujo servidor
+      # de arquivos as vezes recusa (erro 618). Guardado em cache e
+      # baixado aqui com novas tentativas; o CMake confere o SHA-256.
+      - name: Cache do RNNoise
+        id: cache-rnnoise
+        uses: actions/cache@v4
+        with:
+          path: deps-cache
+          key: rnnoise-0.2
+
+      - name: Baixar o RNNoise (com novas tentativas)
+        if: steps.cache-rnnoise.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force deps-cache | Out-Null
+          $url = "https://github.com/xiph/rnnoise/releases/download/v0.2/rnnoise-0.2.tar.gz"
+          for ($i = 1; $i -le 6; $i++) {
+            try {
+              Invoke-WebRequest -Uri $url -OutFile deps-cache/rnnoise-0.2.tar.gz
+              break
+            } catch {
+              Write-Host "Tentativa $i falhou: $($_.Exception.Message)"
+              if ($i -eq 6) { throw }
+              Start-Sleep -Seconds (10 * $i)
+            }
+          }
+
       - name: Compilar e empacotar
         shell: powershell
+        env:
+          COLAE_RNNOISE_TARBALL: ${{ github.workspace }}\deps-cache\rnnoise-0.2.tar.gz
         run: |
           powershell -ExecutionPolicy Bypass -File tools\empacotar.ps1 -Ffmpeg "$env:GITHUB_WORKSPACE\ffmpeg\ffmpeg-$env:FFMPEG_VERSION-essentials_build\bin\ffmpeg.exe"
 

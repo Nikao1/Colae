@@ -79,7 +79,7 @@ $projeto = Split-Path -Parent $PSScriptRoot
 
 Set-Location $projeto
 
-$repositorio = "https://github.com/Nikao1/stream-project"
+$repositorio = "https://github.com/Nikao1/Colae"
 $servidor = "https://colae.onrender.com"
 
 $arquivoCmake = Join-Path $projeto "CMakeLists.txt"

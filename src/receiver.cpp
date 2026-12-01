@@ -8573,7 +8573,7 @@ void DrawReceiverUi()
         {
             ShellExecuteW(
                 nullptr, L"open",
-                L"https://github.com/Nikao1/stream-project",
+                L"https://github.com/Nikao1/Colae",
                 nullptr, nullptr, SW_SHOWNORMAL);
         }
 

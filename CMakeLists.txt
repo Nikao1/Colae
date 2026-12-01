@@ -110,9 +110,18 @@ target_include_directories(monocypher PUBLIC
 # (sem as otimizacoes AVX2 opcionais: ~1-2% de um nucleo).
 # ================================================================
 
+# COLAE_RNNOISE_TARBALL (variavel de ambiente) = usar um pacote ja
+# baixado (ex.: o GitHub Actions baixa antes, com novas tentativas).
+# O SHA-256 abaixo e conferido do mesmo jeito.
+set(RNNOISE_URL https://github.com/xiph/rnnoise/releases/download/v0.2/rnnoise-0.2.tar.gz)
+
+if(DEFINED ENV{COLAE_RNNOISE_TARBALL} AND EXISTS "$ENV{COLAE_RNNOISE_TARBALL}")
+    file(TO_CMAKE_PATH "$ENV{COLAE_RNNOISE_TARBALL}" RNNOISE_URL)
+endif()
+
 FetchContent_Declare(
     rnnoise
-    URL      https://github.com/xiph/rnnoise/releases/download/v0.2/rnnoise-0.2.tar.gz
+    URL      ${RNNOISE_URL}
     URL_HASH SHA256=90fce4b00b9ff24c08dbfe31b82ffd43bae383d85c5535676d28b0a2b11c0d37
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )

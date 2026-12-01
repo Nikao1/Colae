@@ -10,9 +10,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Nikao1/stream-project/releases/latest"><b>⬇ Baixar para Windows</b></a>
+  <a href="https://github.com/Nikao1/Colae/releases/latest"><b>⬇ Baixar para Windows</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/Nikao1/stream-project/actions/workflows/compilar.yml"><img src="https://github.com/Nikao1/stream-project/actions/workflows/compilar.yml/badge.svg" alt="Compilação" align="center"></a>
+  <a href="https://github.com/Nikao1/Colae/actions/workflows/compilar.yml"><img src="https://github.com/Nikao1/Colae/actions/workflows/compilar.yml/badge.svg" alt="Compilação" align="center"></a>
 </p>
 
 <!--
@@ -70,7 +70,7 @@ A ideia é ser o contrário de pesado e de "passa tudo pelo servidor de alguém"
 ## Como usar
 
 1. Baixe o **`Instalar-Colae-<versão>.exe`** da
-   [versão mais recente](https://github.com/Nikao1/stream-project/releases/latest) e rode. Ele
+   [versão mais recente](https://github.com/Nikao1/Colae/releases/latest) e rode. Ele
    instala só para o seu usuário (sem pedir administrador), cria o atalho no
    Menu Iniciar e já deixa os links de convite funcionando.
    Depois disso, as versões novas chegam pelo botão **Atualizar** do próprio
