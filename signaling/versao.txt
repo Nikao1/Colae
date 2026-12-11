@@ -1,7 +1,7 @@
 # Ultima versao do Colae (gerado pelo tools\publicar.ps1)
-versao=0.8.14
-url=https://github.com/Nikao1/Colae/releases/download/v0.8.14/Instalar-Colae-0.8.14.exe
-pagina=https://github.com/Nikao1/Colae/releases/tag/v0.8.14
-hash=d7de7862a37d6a5ce43a59e880487efa35c5f1ac07e99b49a1aeda735fee1aa03b8dfffd3e3cd38ad375860782afa389fac1a3862a79032de88b96c68daac8d2
-assinatura=83b0ac49facd1a4f7c7bdf638efe51a67e628467eaece7662712d9b7b717a0aa6727135184e9aab0166abff619f475d3802f3b943be884425fb819bdb1555904
-notas=Salas fixas: o convite não vence mais e a sala volta com o mesmo código
+versao=0.8.15
+url=https://github.com/Nikao1/Colae/releases/download/v0.8.15/Instalar-Colae-0.8.15.exe
+pagina=https://github.com/Nikao1/Colae/releases/tag/v0.8.15
+hash=cdd3edf6945aedeea304a0aaa8a5ede66f4fb2f000324e715350779251228eddf765e30a0788fa034d1b359689a39b678cbc0a84c9f1299087cf3da52cd31f5c
+assinatura=bc648800da69c7ffbbad956ef0357f3fff06e4937299e22be7f3491b2f469b4638e23261ca5d9ceee42a0643bbc599000f99c8d4b93fd1ac85d8d4eb074eb60b
+notas=Recado na sala e qualidade da conexão de cada pessoa
