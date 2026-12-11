@@ -180,6 +180,27 @@ public:
         const std::string& memberId
     );
 
+    // Conexao da voz com essa pessoa (pra lista de pessoas).
+    struct LinkInfo
+    {
+        enum class State
+        {
+            None,        // ela (ou eu) fora da voz
+            Connecting,  // tentando (ainda nao chegou nada)
+            Connected,   // recebendo
+            Lost         // chegava e parou (ou nao conectou em 15 s)
+        };
+
+        State state = State::None;
+
+        int rttMs = -1;      // ping; -1 = sem medida
+        int lossPercent = 0; // perda recente de pacotes de voz
+    };
+
+    LinkInfo GetLinkInfo(
+        const std::string& memberId
+    );
+
 private:
     void JoinWorker();
 

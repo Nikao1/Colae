@@ -226,6 +226,15 @@ ImVec4 UiColorSuccess()
 }
 
 
+ImVec4 UiColorWarning()
+{
+    // #B7791F / #F5B83D
+    return g_lightTheme
+        ? ImVec4(0.72f, 0.47f, 0.12f, 1.0f)
+        : ImVec4(0.96f, 0.72f, 0.24f, 1.0f);
+}
+
+
 ImVec4 UiColorAccent()
 {
     // Brasa: #E8622C (claro; o #FF7A45 fica lavado no branco) /

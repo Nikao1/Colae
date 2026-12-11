@@ -1347,7 +1347,8 @@ void ParseRoomState(
                 parts[0],
                 UrlDecode(parts[1]),
                 parts.size() >= 3 ? parts[2] : std::string(),
-                parts.size() >= 4 ? parts[3] : std::string() });
+                parts.size() >= 4 ? parts[3] : std::string(),
+                parts.size() >= 5 ? UrlDecode(parts[4]) : std::string() });
     }
 
     int presenters =
@@ -1704,6 +1705,39 @@ bool SignalingRoomChat(
         outError =
             "servidor de sinalizacao respondeu HTTP " +
             std::to_string(status);
+
+        return false;
+    }
+
+    return true;
+}
+
+
+bool SignalingRoomStatus(
+    const RoomMembership& membership,
+    const std::string& status,
+    std::string& outError)
+{
+    DWORD code = 0;
+
+    std::string response;
+
+    if (!HttpPost(
+            RoomPath(membership, "status"),
+            MemberBody(membership) +
+                "&status=" + UrlEncode(status),
+            code,
+            response,
+            outError))
+    {
+        return false;
+    }
+
+    if (code != 200)
+    {
+        outError =
+            "servidor de sinalizacao respondeu HTTP " +
+            std::to_string(code);
 
         return false;
     }

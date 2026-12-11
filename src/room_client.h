@@ -41,6 +41,13 @@ public:
         std::string& outError
     );
 
+    // Status desta pessoa (texto livre, ver RoomStatus em
+    // receiver): vai trancado pros outros, no maximo a cada 3 s.
+    // Vazio = sem status.
+    void SetStatus(
+        const std::string& status
+    );
+
     // Troca o nome da sala (vale pra todos; sai na proxima volta
     // da thread). Vazio = sem nome.
     void SetTitle(
@@ -256,6 +263,11 @@ private:
     std::deque<RoomChatMessage> m_chat;
     uint64_t m_chatTotal = 0;
     std::deque<std::string> m_outbox;
+
+    // Status: desejado x publicado (texto aberto); a thread manda.
+    std::string m_statusWanted;
+    std::string m_statusPublished;
+    unsigned long long m_statusSentAt = 0;
 
     // Nome da sala a publicar (m_titlePending = falta mandar).
     std::string m_titleWanted;

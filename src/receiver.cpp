@@ -5067,6 +5067,12 @@ char g_homeCodeInput[256]{};
 // Nome da sala a criar (tela inicial; 32 letras no maximo).
 char g_roomTitleInput[33]{};
 
+// Recado desta pessoa na sala ("ja volto") e o campo de editar
+// (ver PublishMyStatus). Some ao sair da sala.
+std::string g_myNote;
+
+char g_noteInput[61]{};
+
 // Convite de sala na area de transferencia (codigo inteiro) e o
 // ultimo que a pessoa ignorou/usou (nao aparece de novo).
 std::string g_clipboardInvite;
@@ -6522,6 +6528,9 @@ void LeaveRoom(
 
     g_room.Leave();
 
+    // O recado e por sala.
+    g_myNote.clear();
+
     g_roomThumbs.clear();
 
     g_avatarTextures.clear();
@@ -6620,6 +6629,9 @@ void OpenRoomShare()
 // pessoa parou de transmitir ou a sala acabou.
 // ------------------------------------------------------------
 
+void PublishMyStatus(
+    const RoomState& state);
+
 void RoomSync(
     const RoomState& state)
 {
@@ -6662,6 +6674,9 @@ void RoomSync(
     }
 
     g_voice.Sync(state, g_room.GetMemberId());
+
+    // Recado + conexoes da voz pros outros.
+    PublishMyStatus(state);
 
 
     // --------------------------------------------------------
@@ -7131,6 +7146,204 @@ float SmoothStep01(float x)
 }
 
 
+// ------------------------------------------------------------
+// Status de cada pessoa: recado + com quem a voz dela conecta
+//
+// Texto livre, trancado com a chave da sala (o servidor nao le):
+//
+//   v1
+//   <recado>
+//   <id>=<c|f|w|x>,<id>=...
+//
+// c = conectado, f = conectado mas fraco (ping alto / perda),
+// w = conectando, x = sem conexao. So as pessoas na voz.
+// ------------------------------------------------------------
+
+struct ParsedStatus
+{
+    std::string note;
+    std::map<std::string, char> links;
+    bool hasLinks = false;
+};
+
+ParsedStatus ParseStatus(
+    const std::string& text)
+{
+    ParsedStatus parsed;
+
+    if (text.compare(0, 3, "v1\n") != 0)
+        return parsed;
+
+    size_t noteEnd = text.find('\n', 3);
+
+    parsed.note = text.substr(3, noteEnd == std::string::npos ? std::string::npos : noteEnd - 3);
+
+    if (noteEnd == std::string::npos)
+        return parsed;
+
+    std::string links = text.substr(noteEnd + 1);
+
+    parsed.hasLinks = !links.empty();
+
+    size_t start = 0;
+
+    while (start < links.size())
+    {
+        size_t comma = links.find(',', start);
+
+        std::string item =
+            links.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+
+        size_t equal = item.find('=');
+
+        if (equal != std::string::npos && equal + 1 < item.size())
+        {
+            parsed.links[item.substr(0, equal)] = item[equal + 1];
+        }
+
+        if (comma == std::string::npos)
+            break;
+
+        start = comma + 1;
+    }
+
+    return parsed;
+}
+
+
+// Monta e publica o status desta pessoa (chamado a cada frame na
+// sala; o RoomClient so manda quando muda, no maximo a cada 3 s).
+void PublishMyStatus(
+    const RoomState& state)
+{
+    std::string links;
+
+    if (g_voice.IsJoined())
+    {
+        std::string myId = g_room.GetMemberId();
+
+        for (const RoomMember& member : state.members)
+        {
+            if (member.id == myId || member.voiceSession.empty())
+                continue;
+
+            VoiceChannel::LinkInfo link = g_voice.GetLinkInfo(member.id);
+
+            char code = 0;
+
+            switch (link.state)
+            {
+            case VoiceChannel::LinkInfo::State::Connected:
+                code =
+                    link.rttMs >= 250 || link.lossPercent >= 5 ? 'f' : 'c';
+                break;
+
+            case VoiceChannel::LinkInfo::State::Connecting:
+                code = 'w';
+                break;
+
+            case VoiceChannel::LinkInfo::State::Lost:
+                code = 'x';
+                break;
+
+            default:
+                break;
+            }
+
+            if (code == 0)
+                continue;
+
+            if (!links.empty())
+                links += ",";
+
+            links += member.id + "=" + code;
+        }
+    }
+
+    if (g_myNote.empty() && links.empty())
+    {
+        g_room.SetStatus(std::string());
+
+        return;
+    }
+
+    g_room.SetStatus("v1\n" + g_myNote + "\n" + links);
+}
+
+
+// "Conectado com Ana e Bia" / "Sem conexão com Caio", do status
+// dessa pessoa (vazio = ela nao informou - ex.: versao antiga).
+std::string LinkSummary(
+    const RoomState& state,
+    const RoomMember& person,
+    const ParsedStatus& status,
+    const std::string& myId)
+{
+    if (!status.hasLinks)
+        return std::string();
+
+    std::vector<std::string> ok;
+    std::vector<std::string> trying;
+    std::vector<std::string> none;
+
+    for (const RoomMember& other : state.members)
+    {
+        if (other.id == person.id || other.voiceSession.empty())
+            continue;
+
+        auto found = status.links.find(other.id);
+
+        if (found == status.links.end())
+            continue;
+
+        std::string name = other.id == myId ? "você" : other.name;
+
+        if (found->second == 'c' || found->second == 'f')
+            ok.push_back(name);
+        else if (found->second == 'w')
+            trying.push_back(name);
+        else
+            none.push_back(name);
+    }
+
+    auto join =
+        [](const std::vector<std::string>& names)
+        {
+            std::string text;
+
+            for (size_t i = 0; i < names.size(); ++i)
+            {
+                if (i > 0)
+                    text += i + 1 == names.size() ? " e " : ", ";
+
+                text += names[i];
+            }
+
+            return text;
+        };
+
+    std::string summary;
+
+    auto line =
+        [&](const char* label, const std::vector<std::string>& names)
+        {
+            if (names.empty())
+                return;
+
+            if (!summary.empty())
+                summary += "\n";
+
+            summary += label + join(names);
+        };
+
+    line("Conectado com ", ok);
+    line("Conectando com ", trying);
+    line("Sem conexão com ", none);
+
+    return summary;
+}
+
+
 // Pessoas e voz do painel lateral (video, transmitindo e lista
 // da sala).
 void FillSidePeople(
@@ -7159,8 +7372,39 @@ void FillSidePeople(
         entry.avatar = MemberAvatar(member.id);
         entry.volume = g_voice.PeerVolume(member.id);
 
+        ParsedStatus status = ParseStatus(member.status);
+
+        entry.note = entry.isMe ? g_myNote : status.note;
+
+        // A sua conexao com ela (os dois na voz).
+        if (!entry.isMe &&
+            g_voice.IsJoined() &&
+            !member.voiceSession.empty())
+        {
+            VoiceChannel::LinkInfo link = g_voice.GetLinkInfo(member.id);
+
+            switch (link.state)
+            {
+            case VoiceChannel::LinkInfo::State::Connecting: entry.link = 1; break;
+            case VoiceChannel::LinkInfo::State::Connected: entry.link = 2; break;
+            case VoiceChannel::LinkInfo::State::Lost: entry.link = 3; break;
+            default: break;
+            }
+
+            entry.rttMs = link.rttMs;
+            entry.lossPercent = link.lossPercent;
+        }
+
+        if (!entry.isMe && !member.voiceSession.empty())
+        {
+            entry.linkSummary = LinkSummary(state, member, status, myId);
+        }
+
         people.people.push_back(entry);
     }
+
+    people.noteInput = g_noteInput;
+    people.noteInputSize = sizeof(g_noteInput);
 
     people.voiceJoined = g_voice.IsJoined();
     people.voiceJoining = g_voice.IsJoining();
@@ -7204,6 +7448,37 @@ void ApplySidePeople(
     if (people.openShortcuts)
     {
         OpenSettings(SETTINGS_TAB_SHORTCUTS);
+    }
+
+    // Recado
+    if (people.noteOpened)
+    {
+        strncpy_s(g_noteInput, g_myNote.c_str(), _TRUNCATE);
+    }
+
+    if (people.noteSave)
+    {
+        // Uma linha so, sem espacos sobrando.
+        std::string note = g_noteInput;
+
+        for (char& c : note)
+        {
+            if (c == '\n' || c == '\r') c = ' ';
+        }
+
+        size_t first = note.find_first_not_of(' ');
+        size_t last = note.find_last_not_of(' ');
+
+        g_myNote =
+            first == std::string::npos
+            ? std::string()
+            : note.substr(first, last - first + 1);
+    }
+
+    if (people.noteClear)
+    {
+        g_myNote.clear();
+        g_noteInput[0] = '\0';
     }
 }
 

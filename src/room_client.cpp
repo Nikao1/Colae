@@ -21,6 +21,7 @@ constexpr ULONGLONG OFFLINE_AFTER_MS = 8000;
 const char CONTEXT_NAME[] = "nome";
 const char CONTEXT_LABEL[] = "descricao";
 const char CONTEXT_TITLE[] = "titulo";
+const char CONTEXT_STATUS[] = "status";
 
 std::string ChatContext(
     const std::string& memberId)
@@ -80,6 +81,14 @@ void RoomClient::OpenState(
             RoomOpenText(key, CONTEXT_NAME, member.name, name)
             ? name
             : std::string("?");
+
+        std::string status;
+
+        member.status =
+            !member.status.empty() &&
+            RoomOpenText(key, CONTEXT_STATUS, member.status, status)
+            ? status
+            : std::string();
     }
 
     for (RoomPresenter& presenter : state.presenters)
@@ -180,6 +189,9 @@ bool RoomClient::Create(
 
     m_wantedVoice.clear();
     m_publishedVoice.clear();
+
+    m_statusWanted.clear();
+    m_statusPublished.clear();
 
     m_thumbs.clear();
 
@@ -415,6 +427,9 @@ RoomJoinResult RoomClient::Join(
     m_wantedVoice.clear();
     m_publishedVoice.clear();
 
+    m_statusWanted.clear();
+    m_statusPublished.clear();
+
     m_thumbs.clear();
 
     m_avatars.clear();
@@ -577,6 +592,24 @@ void RoomClient::SetVoice(
 }
 
 
+void RoomClient::SetStatus(
+    const std::string& status)
+{
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+
+        if (status == m_statusWanted)
+            return;
+
+        m_statusWanted = status;
+
+        m_wake = true;
+    }
+
+    m_cv.notify_all();
+}
+
+
 void RoomClient::SetTitle(
     const std::string& title)
 {
@@ -718,6 +751,43 @@ void RoomClient::Loop()
                 std::cout
                     << "Sala: nao deu pra trocar o nome: "
                     << error << "\n";
+            }
+        }
+
+
+        // ----------------------------------------------------
+        // Status (recado + conexoes): no maximo a cada 3 s
+        // ----------------------------------------------------
+
+        {
+            std::string wanted;
+            std::string published;
+
+            {
+                std::lock_guard<std::mutex> lock(m_mutex);
+
+                wanted = m_statusWanted;
+                published = m_statusPublished;
+            }
+
+            ULONGLONG now = GetTickCount64();
+
+            if (wanted != published &&
+                now - m_statusSentAt >= 3000)
+            {
+                m_statusSentAt = now;
+
+                if (SignalingRoomStatus(
+                        membership,
+                        wanted.empty() || !key.valid
+                        ? std::string()
+                        : RoomSealText(key, CONTEXT_STATUS, wanted),
+                        error))
+                {
+                    std::lock_guard<std::mutex> lock(m_mutex);
+
+                    m_statusPublished = wanted;
+                }
             }
         }
 
@@ -955,6 +1025,8 @@ void RoomClient::Loop()
                 m_avatarDirty = !m_myAvatar.empty();
 
                 m_publishedVoice.clear();
+
+                m_statusPublished.clear();
 
                 continue;
             }

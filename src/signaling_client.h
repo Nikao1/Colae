@@ -261,6 +261,10 @@ struct RoomMember
 
     // Versao da foto de perfil (vazio = sem foto).
     std::string avatarVersion;
+
+    // Status (recado + conexoes da voz): trancado como vem do
+    // servidor; o RoomClient abre (ver RoomStatus).
+    std::string status;
 };
 
 struct RoomPresenter
@@ -352,6 +356,13 @@ RoomJoinResult SignalingRoomInfo(
 );
 
 // Troca o nome da sala (ja trancado; vazio = tira o nome).
+// Status da pessoa (ja trancado; vazio = limpa).
+bool SignalingRoomStatus(
+    const RoomMembership& membership,
+    const std::string& status,
+    std::string& outError
+);
+
 bool SignalingRoomTitle(
     const RoomMembership& membership,
     const std::string& title,

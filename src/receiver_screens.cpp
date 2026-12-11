@@ -1037,10 +1037,13 @@ void PersonRow(
     float rightReserve,
     float speaking = 0.0f,
     void* image = nullptr,
-    int indicator = 0)
+    int indicator = 0,
+    ImVec4 dotColor = ImVec4(0, 0, 0, 0),
+    const char* dotTip = "Na voz")
 {
-    // indicator: 0 = nada, 1 = na voz (bolinha verde), 2 =
-    // microfone desligado, 3 = silenciado por voce.
+    // indicator: 0 = nada, 1 = na voz (bolinha verde - ou na cor
+    // da conexao), 2 = microfone desligado, 3 = silenciado por
+    // voce.
     float avatar = ImGui::GetFrameHeight() * 1.15f;
 
     ImVec2 avatarPos = ImGui::GetCursorScreenPos();
@@ -1061,7 +1064,7 @@ void PersonRow(
 
         ring.w = ImGui::GetStyle().Alpha;
 
-        ImVec4 green = UiColorSuccess();
+        ImVec4 green = dotColor.w > 0.0f ? dotColor : UiColorSuccess();
 
         green.w *= ImGui::GetStyle().Alpha;
 
@@ -1072,7 +1075,7 @@ void PersonRow(
                 ImVec2(dot.x - r * 1.5f, dot.y - r * 1.5f),
                 ImVec2(dot.x + r * 1.5f, dot.y + r * 1.5f)))
         {
-            ImGui::SetTooltip("Na voz");
+            ImGui::SetTooltip("%s", dotTip);
         }
     }
 
@@ -1164,27 +1167,28 @@ void PersonRow(
 }
 
 // Pessoa na lista da sala / painel: bolinha (anel vermelho =
-// transmitindo, verde = falando), nome, situacao na voz. Com a
-// voz ligada, clicar abre o volume dessa pessoa. Devolve true
-// quando o volume mudou (em outVolume).
+// transmitindo, verde = falando), nome, recado e situacao na voz.
+// A bolinha do canto mostra a conexao da sua voz com ela (verde,
+// amarela = fraca/conectando, vermelha = sem conexao). Clicar:
+// volume dessa pessoa (ou, na sua linha, o seu recado). Devolve
+// true quando o volume mudou (em outVolume).
 bool MemberRow(
-    const std::string& name,
-    bool live,
-    MemberVoice voice,
-    bool isMe,
-    bool voiceJoined,
-    float volume,
-    float& outVolume,
-    float speakAmount,
-    void* image)
+    const PeopleEntry& person,
+    const PeoplePanelModel& model,
+    PeoplePanelActions& actions,
+    float& outVolume)
 {
-    // Uma linha so: nome + um sinal (bolinha verde = na voz;
-    // microfone cortado; som cortado = silenciado por voce). Falar
-    // ja acende o anel verde da foto. Texto so enquanto conecta.
-    std::string shown = name;
+    const std::string& name = person.name;
+    MemberVoice voice = person.voice;
+    bool isMe = person.isMe;
+    float volume = person.volume;
+
+    std::string shown = isMe ? name + " (você)" : name;
 
     std::string detailText =
-        voice == MemberVoice::Connecting ? "conectando..." : "";
+        !person.note.empty() ? person.note
+        : voice == MemberVoice::Connecting ? "conectando..."
+        : "";
 
     int indicator = 0;
 
@@ -1198,32 +1202,144 @@ bool MemberRow(
         indicator = 3;
     }
 
+    // Conexao (so pra quem esta na voz junto com voce).
+    ImVec4 dotColor(0, 0, 0, 0);
+
+    std::string linkLine;
+
+    if (!isMe && person.link != 0)
+    {
+        bool weak =
+            person.link == 2 &&
+            (person.rttMs >= 250 || person.lossPercent >= 5);
+
+        if (person.link == 2)
+        {
+            linkLine = "Conectado";
+
+            if (person.rttMs >= 0)
+                linkLine += " · " + std::to_string(person.rttMs) + " ms";
+
+            if (person.lossPercent > 0)
+                linkLine += " · " + std::to_string(person.lossPercent) + "% de perda";
+        }
+        else if (person.link == 1)
+        {
+            linkLine = "Conectando...";
+        }
+        else
+        {
+            linkLine = "Sem conexão com você";
+        }
+
+        dotColor =
+            person.link == 3 ? UiColorError()
+            : person.link == 1 || weak ? UiColorWarning()
+            : UiColorSuccess();
+    }
+
+    std::string tip = linkLine;
+
+    if (!person.linkSummary.empty())
+    {
+        tip += (tip.empty() ? "" : "\n") + person.linkSummary;
+    }
+
     ImGui::BeginGroup();
 
     PersonRow(
         shown,
         detailText,
-        live,
+        person.live,
         0.0f,
-        speakAmount,
-        image,
-        indicator);
+        person.speakAmount,
+        person.avatar,
+        indicator,
+        dotColor,
+        tip.empty() ? "Na voz" : tip.c_str());
 
     ImGui::EndGroup();
 
+    // A sua linha: clicar abre o recado.
+    if (isMe)
+    {
+        if (model.noteInput && ImGui::IsItemHovered())
+        {
+            ImGui::SetTooltip(
+                person.note.empty()
+                ? "Clique para deixar um recado"
+                : "Clique para mudar o recado");
+        }
+
+        if (model.noteInput && ImGui::IsItemClicked(ImGuiMouseButton_Left))
+        {
+            ImGui::OpenPopup("##recado");
+
+            actions.noteOpened = true;
+        }
+
+        if (model.noteInput && ImGui::BeginPopup("##recado"))
+        {
+            UiFieldLabel("Recado");
+
+            if (ImGui::IsWindowAppearing())
+                ImGui::SetKeyboardFocusHere();
+
+            ImGui::SetNextItemWidth(240.0f * UiScale());
+
+            bool enter =
+                ImGui::InputTextWithHint(
+                    "##textorecado",
+                    "Ex.: já volto",
+                    model.noteInput,
+                    model.noteInputSize,
+                    ImGuiInputTextFlags_EnterReturnsTrue);
+
+            float half =
+                (240.0f * UiScale() - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+
+            if (UiPrimaryButtonSized("Salvar", ImVec2(half, 0.0f)) || enter)
+            {
+                actions.noteSave = true;
+
+                ImGui::CloseCurrentPopup();
+            }
+
+            ImGui::SameLine();
+
+            if (UiButton("Limpar", ImVec2(half, 0.0f)))
+            {
+                actions.noteClear = true;
+
+                ImGui::CloseCurrentPopup();
+            }
+
+            ImGui::EndPopup();
+        }
+
+        return false;
+    }
+
     bool adjustable =
-        !isMe &&
-        voiceJoined &&
+        model.voiceJoined &&
         voice != MemberVoice::Out;
 
     if (!adjustable)
+    {
+        if (!tip.empty() && ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", tip.c_str());
+
         return false;
+    }
 
     bool changed = false;
 
     if (ImGui::IsItemHovered())
     {
-        ImGui::SetTooltip("Clique para ajustar o volume");
+        ImGui::SetTooltip(
+            "%s%sClique para ajustar o volume",
+            tip.c_str(),
+            tip.empty() ? "" : "\n");
     }
 
     if (ImGui::IsItemClicked(ImGuiMouseButton_Left) ||
@@ -2731,6 +2847,16 @@ void SidePeopleList(
 
             float rowHeight = ImGui::GetFrameHeight() * 1.15f;
 
+            // Com recado: duas linhas de texto.
+            if (!person.note.empty())
+            {
+                rowHeight =
+                    (std::max)(
+                        rowHeight,
+                        ImGui::GetTextLineHeight() * 2.0f +
+                        ImGui::GetStyle().ItemSpacing.y);
+            }
+
             float pad = 5.0f * UiScale();
 
             ImGui::GetWindowDrawList()->AddRectFilled(
@@ -2742,16 +2868,7 @@ void SidePeopleList(
                 8.0f * UiScale());
         }
 
-        if (MemberRow(
-                person.isMe ? person.name + " (você)" : person.name,
-                person.live,
-                person.voice,
-                person.isMe,
-                model.voiceJoined,
-                person.volume,
-                newVolume,
-                person.speakAmount,
-                person.avatar))
+        if (MemberRow(person, model, actions, newVolume))
         {
             actions.volumeMember = static_cast<int>(i);
             actions.volumeValue = newVolume;

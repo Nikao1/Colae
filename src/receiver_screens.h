@@ -428,11 +428,31 @@ struct PeopleEntry
 
     // Foto de perfil (ImTextureID; nullptr = inicial).
     void* avatar = nullptr;
+
+    // Recado que a pessoa deixou ("ja volto"; vazio = nenhum).
+    std::string note;
+
+    // Conexao da SUA voz com esta pessoa (os dois na voz):
+    // 0 = nao se aplica, 1 = conectando, 2 = conectado, 3 = sem
+    // conexao. rttMs = ping (-1 = sem medida), lossPercent = perda.
+    int link = 0;
+    int rttMs = -1;
+    int lossPercent = 0;
+
+    // Com quem a voz DESTA pessoa esta (e nao esta) conectada,
+    // pronto pra dica (vazio = nao informado).
+    std::string linkSummary;
 };
 
 struct PeoplePanelModel
 {
     std::vector<PeopleEntry> people;
+
+    // Seu recado (editado na janelinha que abre ao clicar na sua
+    // linha). A tela altera direto; noteOpened = acabou de abrir
+    // (copiar o recado atual), noteSave/noteClear = confirmou.
+    char* noteInput = nullptr;
+    size_t noteInputSize = 0;
 
     bool voiceJoined = false;
     bool voiceJoining = false;
@@ -468,6 +488,11 @@ struct PeoplePanelActions
     float volumeValue = 1.0f;
 
     bool openShortcuts = false;
+
+    // Recado (ver noteInput).
+    bool noteOpened = false;
+    bool noteSave = false;
+    bool noteClear = false;
 };
 
 // ------------------------------------------------------------

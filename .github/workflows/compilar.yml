@@ -3,9 +3,8 @@
 # Compila o Colaê no GitHub a cada push/PR e guarda o .zip e o
 # instalador como "artifacts" da execução (aba Actions).
 #
-# Este é também o build que o SignPath vai assinar (eles exigem que
-# o executável venha de um build automático, a partir do código
-# público). Até lá, os arquivos daqui saem SEM assinatura.
+# Serve para conferir que o código compila em uma máquina limpa; os
+# releases continuam sendo feitos pelo tools/publicar.ps1.
 
 name: Compilar
 

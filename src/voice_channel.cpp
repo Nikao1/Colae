@@ -41,6 +41,8 @@ public:
           m_keys(myKeys),
           m_mixer(mixer)
     {
+        m_startedAt = GetTickCount64();
+
         m_running = true;
 
         m_thread = std::thread(&VoicePeer::Run, this);
@@ -73,6 +75,31 @@ public:
         return
             m_remoteMuted &&
             GetTickCount64() - m_lastStatus.load() < 4000;
+    }
+
+    // Quando comecou a tentar conectar.
+    ULONGLONG StartedAt() const
+    {
+        return m_startedAt;
+    }
+
+    // Ultimo pacote (voz, estado ou ping) recebido dessa pessoa.
+    ULONGLONG LastPacket() const
+    {
+        return m_lastPacket;
+    }
+
+    // Ping (ida e volta, ms; -1 = sem medida ainda - ex.: versao
+    // antiga do outro lado, que nao responde) e perda de pacotes
+    // de voz recente (%).
+    int RoundTripMs() const
+    {
+        return m_rttMs;
+    }
+
+    int LossPercent() const
+    {
+        return m_lossPercent;
     }
 
     // Pede pra parar sem esperar (a thread pode estar presa
@@ -114,6 +141,11 @@ private:
 
     std::atomic<bool> m_remoteMuted{ false };
     std::atomic<ULONGLONG> m_lastStatus{ 0 };
+
+    std::atomic<ULONGLONG> m_lastPacket{ 0 };
+    ULONGLONG m_startedAt = 0;
+    std::atomic<int> m_rttMs{ -1 };
+    std::atomic<int> m_lossPercent{ 0 };
 };
 
 
@@ -314,12 +346,50 @@ void VoicePeer::RunConnection()
 
     sockaddr_in chosen = primary;
 
+    // Ping a cada 2 s (depois de conectado) e perda de pacotes
+    // contada em janelas de ~5 s.
+    ULONGLONG lastPing = 0;
+    ULONGLONG lossWindowStart = GetTickCount64();
+    uint32_t windowReceived = 0;
+    uint32_t windowMissing = 0;
+
     std::cout
         << "Voz: conectando em " << m_sessionCode << "\n";
 
     while (m_running)
     {
         ULONGLONG now = GetTickCount64();
+
+        if (m_receiving && now - lastPing >= 2000)
+        {
+            char ping[12];
+
+            std::memcpy(ping, "PNG1", 4);
+            std::memcpy(ping + 4, &now, 8);
+
+            sendto(sock, ping, sizeof(ping), 0,
+                   reinterpret_cast<sockaddr*>(&chosen),
+                   sizeof(chosen));
+
+            lastPing = now;
+        }
+
+        if (now - lossWindowStart >= 5000)
+        {
+            uint32_t total = windowReceived + windowMissing;
+
+            // Janela sem voz (ninguem falou): mantem a ultima.
+            if (total >= 20)
+            {
+                m_lossPercent =
+                    static_cast<int>((windowMissing * 100u + total / 2) / total);
+            }
+
+            windowReceived = 0;
+            windowMissing = 0;
+
+            lossWindowStart = now;
+        }
 
         // Sem audio ainda: HELLO a cada segundo (pros dois
         // caminhos). Depois: sinal de vida a cada 5 s.
@@ -371,6 +441,29 @@ void VoicePeer::RunConnection()
         if (received <= 0)
             continue;
 
+        // Resposta do ping (sem criptografia: so o relogio daqui
+        // de volta - no maximo atrapalharia a medida).
+        if (received == 12 &&
+            std::memcmp(packet.data(), "PNG2", 4) == 0)
+        {
+            ULONGLONG sent = 0;
+
+            std::memcpy(&sent, packet.data() + 4, 8);
+
+            ULONGLONG arrived = GetTickCount64();
+
+            if (sent <= arrived && arrived - sent < 10000)
+            {
+                int rtt = static_cast<int>(arrived - sent);
+                int previous = m_rttMs;
+
+                // Media suave (um pico nao faz o numero pular).
+                m_rttMs = previous < 0 ? rtt : (previous * 3 + rtt) / 4;
+            }
+
+            continue;
+        }
+
         size_t plainSize = 0;
 
         if (!CryptoOpen(
@@ -391,6 +484,8 @@ void VoicePeer::RunConnection()
 
         if (ntohl(header.magic) != AUDIO_PROTOCOL_MAGIC)
             continue;
+
+        m_lastPacket = GetTickCount64();
 
         uint32_t payloadSize = ntohl(header.payloadSize);
 
@@ -439,9 +534,15 @@ void VoicePeer::RunConnection()
 
         // Pacotes perdidos: o Opus "inventa" uma continuacao
         // suave (no maximo 3, pra nao soar estranho).
+        windowReceived++;
+
         if (haveSequence)
         {
             uint32_t missing = sequence - lastSequence - 1;
+
+            // (Um salto enorme e reinicio do outro lado, nao perda.)
+            if (missing < 200)
+                windowMissing += missing;
 
             for (uint32_t i = 0; i < missing && i < 3; ++i)
             {
@@ -1308,4 +1409,45 @@ bool VoiceChannel::IsConnected(
     return
         found != m_peers.end() &&
         found->second->IsReceiving();
+}
+
+
+VoiceChannel::LinkInfo VoiceChannel::GetLinkInfo(
+    const std::string& memberId)
+{
+    LinkInfo info;
+
+    if (!m_joined)
+        return info;
+
+    std::lock_guard<std::mutex> lock(m_mutex);
+
+    auto found = m_peers.find(memberId);
+
+    if (found == m_peers.end())
+        return info;
+
+    const VoicePeer& peer = *found->second;
+
+    ULONGLONG now = GetTickCount64();
+    ULONGLONG last = peer.LastPacket();
+
+    if (last != 0 && now - last < 4000)
+    {
+        info.state = LinkInfo::State::Connected;
+        info.rttMs = peer.RoundTripMs();
+        info.lossPercent = peer.LossPercent();
+    }
+    else if (last != 0 ||
+             now - peer.StartedAt() >= 15000 ||
+             peer.IsFinished())
+    {
+        info.state = LinkInfo::State::Lost;
+    }
+    else
+    {
+        info.state = LinkInfo::State::Connecting;
+    }
+
+    return info;
 }

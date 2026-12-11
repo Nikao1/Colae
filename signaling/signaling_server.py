@@ -102,6 +102,12 @@ sessao pelo fluxo normal acima ("join"/"announce"):
         pessoa sai da sala.
     POST /rooms/<code>/avatar_get     member_id, token, target
                                       -> image, version
+    POST /rooms/<code>/status         member_id, token, [status]
+                                      -> ok
+        Status da pessoa (so salas e2e, trancado): o recado que ela
+        escreveu ("ja volto") e com quem a voz dela esta conectada.
+        Vai no estado da sala (5o campo de member_<i>). Sem status
+        = limpa. So em memoria.
 
     O heartbeat aceita chat_after=<id> e devolve tambem as
     mensagens de chat mais novas que esse id:
@@ -180,6 +186,7 @@ MAX_SEALED_LABEL = 800
 MAX_SEALED_CHAT = 2400
 MAX_THUMB_BODY_BYTES = 44000    # o JPEG em base64 + campos
 MAX_AVATAR_BYTES = 12000        # foto de perfil (96x96)
+MAX_SEALED_STATUS = 1200        # recado + com quem esta conectado
 
 # So confie em X-Forwarded-For quando o servidor estiver atras
 # de um proxy da hospedagem (Render, Fly etc.): TRUST_PROXY=1
@@ -345,7 +352,8 @@ def _room_state(room):
     for i, (member_id, member) in enumerate(members):
         fields[f"member_{i}"] = "|".join([
             member_id, quote(member["name"]), member.get("voice") or "",
-            str(member.get("avatar_version") or "")])
+            str(member.get("avatar_version") or ""),
+            quote(member.get("status") or "")])
         presenting = member["presenting"]
         if presenting is not None:
             presenters.append((presenting["since"], member_id,
@@ -625,6 +633,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._room_avatar(code, form)
             if action == "avatar_get":
                 return self._room_avatar_get(code, form)
+            if action == "status":
+                return self._room_status(code, form)
 
         self._error(404, "not_found")
 
@@ -830,6 +840,21 @@ class Handler(BaseHTTPRequestHandler):
             if title is None:
                 return self._error(400, "invalid_fields")
             room["title"] = title
+        self._reply(200, {"ok": 1})
+
+    def _room_status(self, code, form):
+        text = form.get("status", "")
+        with _lock:
+            room, member = self._room_member(code, form)
+            if room is None:
+                return self._error(404, "not_in_room")
+            if text:
+                if not room.get("e2e"):
+                    return self._error(400, "invalid_fields")
+                text = _sealed(text, MAX_SEALED_STATUS)
+                if text is None:
+                    return self._error(400, "invalid_fields")
+            member["status"] = text or None
         self._reply(200, {"ok": 1})
 
     def _add_member(self, room, name):

@@ -184,9 +184,7 @@ if ($Lancar)
 
     if (-not $Notas) { $Notas = "Colae $Versao" }
 
-    # Notas do release: as novidades + o link da politica de
-    # assinatura (exigido pela SignPath Foundation).
-    $notasRelease = "$Notas`n`nCode signing policy: $repositorio/blob/master/CODE_SIGNING.md"
+    $notasRelease = $Notas
 
     MudarVersao $Versao
 }

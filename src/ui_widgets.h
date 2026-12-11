@@ -50,6 +50,7 @@ bool UiIsLightTheme();
 ImVec4 UiColorMuted();    // texto secundario
 ImVec4 UiColorError();
 ImVec4 UiColorSuccess();
+ImVec4 UiColorWarning();  // atencao (ex.: conexao ruim)
 ImVec4 UiColorAccent();
 
 // Texto sobre a cor de destaque (botao principal).

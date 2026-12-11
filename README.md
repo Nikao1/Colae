@@ -62,6 +62,8 @@ A ideia é ser o contrário de pesado e de "passa tudo pelo servidor de alguém"
   microfone aberto, atalhos globais (funcionam com o jogo aberto), volume por
   pessoa e indicador de quem está falando.
 - **Chat** da sala, foto de perfil e nome da sala — tudo criptografado.
+- **Recado** ("já volto") e **qualidade da conexão** de cada pessoa na voz: com
+  quem você está conectado, o ping e quem não está ouvindo quem.
 - **Salas fixas**: o convite nunca vence; a sala volta com o mesmo código quando
   alguém entra de novo, sem o servidor guardar nada.
 - Tema escuro e claro, barra de controles que some sozinha sobre o vídeo,
@@ -85,9 +87,9 @@ A ideia é ser o contrário de pesado e de "passa tudo pelo servidor de alguém"
 O `LEIA-ME.txt` que vai no pacote explica cada parte com mais detalhes.
 
 > O Windows pode mostrar o aviso "O Windows protegeu o computador" por o
-> executável ainda não ter assinatura digital (em andamento: veja
-> [CODE_SIGNING.md](CODE_SIGNING.md)). Clique em **Mais informações →
-> Executar assim mesmo**.
+> executável não ter assinatura digital de uma empresa. Clique em **Mais
+> informações → Executar assim mesmo**. (As atualizações pelo próprio
+> programa são conferidas pela assinatura do autor.)
 
 ## Como funciona (resumo técnico)
 
@@ -174,11 +176,6 @@ Passo a passo em [HOSPEDAR.md](HOSPEDAR.md).
   retransmissão como plano B.
 - O servidor público roda em plano gratuito e pode demorar até 1 minuto para
   "acordar" na primeira conexão depois de um tempo parado.
-
-## Code signing policy
-
-Política de assinatura do executável (SignPath Foundation, em andamento):
-[CODE_SIGNING.md](CODE_SIGNING.md).
 
 ## Autor
 

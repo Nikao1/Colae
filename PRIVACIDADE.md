@@ -58,6 +58,13 @@ das últimas salas em que você entrou e as suas **salas fixas** (com o código
 completo e o nome da sala, para você voltar com um clique). Nada disso é
 enviado a ninguém. Para apagar, é só apagar a pasta.
 
+## Recado e conexões
+
+O recado que você deixa na sala e a lista de com quem a sua voz está
+conectada (com uma indicação de qualidade) vão **criptografados** com a chave
+da sala, como o seu nome. O servidor guarda só o texto trancado, na memória,
+enquanto você está na sala.
+
 ## Salas fixas (convites que não vencem)
 
 Quando todos saem, a sala some do servidor, como sempre. Se alguém entrar de

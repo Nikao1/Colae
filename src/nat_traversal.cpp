@@ -548,6 +548,28 @@ bool UdpServiceViewers(
         {
             viewers.Touch(from, now);
         }
+        else if (received == 12 &&
+                 std::memcmp(buffer, "PNG1", 4) == 0)
+        {
+            // Medida de ping: devolve os 8 bytes como "PNG2". So
+            // pra quem ja esta na lista (nao vira refletor pra
+            // qualquer um) - e conta como sinal de vida.
+            if (viewers.Touch(from, now) == UdpViewerList::TouchResult::Refreshed)
+            {
+                char reply[12];
+
+                std::memcpy(reply, "PNG2", 4);
+                std::memcpy(reply + 4, buffer + 4, 8);
+
+                sendto(
+                    socket,
+                    reply,
+                    sizeof(reply),
+                    0,
+                    reinterpret_cast<const sockaddr*>(&from),
+                    sizeof(from));
+            }
+        }
         else if (received == 4 &&
                  std::memcmp(buffer, "BYE1", 4) == 0)
         {

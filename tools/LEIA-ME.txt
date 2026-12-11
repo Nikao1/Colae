@@ -52,6 +52,12 @@ Tela inicial:
   sala nenhuma.
 
 Dentro da sala:
+- Clique na sua linha da lista de pessoas para deixar um recado
+  ("comendo, já volto") - aparece embaixo do seu nome para todos.
+- A bolinha no canto da foto de quem está na voz mostra a sua
+  conexão com a pessoa: verde = boa, amarela = fraca ou
+  conectando, vermelha = sem conexão. Passe o mouse para ver o
+  ping e com quem a voz dela está (e não está) conectada.
 - A sala ocupa a janela inteira: as transmissões à esquerda,
   em cartões com prévia, e Pessoas/Chat à direita (o mesmo
   painel do vídeo, com a voz no rodapé). Em janela estreita, o
