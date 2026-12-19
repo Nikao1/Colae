@@ -166,10 +166,6 @@ public:
         return m_joined ? m_voiceActivity.load() : -1.0f;
     }
 
-    bool IsSpeaking(
-        const std::string& memberId
-    );
-
     // Conectado e recebendo a voz dessa pessoa.
     bool IsConnected(
         const std::string& memberId

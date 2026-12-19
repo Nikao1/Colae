@@ -1379,13 +1379,6 @@ float VoiceChannel::PeerLevel(
 }
 
 
-bool VoiceChannel::IsSpeaking(
-    const std::string& memberId)
-{
-    return m_mixer.GetLevel(memberId) > 0.02f;
-}
-
-
 bool VoiceChannel::IsPeerMuted(
     const std::string& memberId)
 {

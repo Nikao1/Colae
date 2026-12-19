@@ -43,8 +43,6 @@ void Draw(
     bool& outGoHome
 );
 
-bool IsOpen();
-
 // Fim de cada frame da interface (antes de desenhar): limpa o
 // que so vale com o seletor na tela.
 void EndFrame();

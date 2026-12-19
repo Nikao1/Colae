@@ -8,6 +8,7 @@
 #include <audioclient.h>
 #include <mediaobj.h>
 #include <propsys.h>
+#include "text_utf8.h"
 
 #include <algorithm>
 #include <cmath>
@@ -70,31 +71,6 @@ const PROPERTYKEY PKEY_DeviceFriendlyName =
     { { 0xa45c254e, 0xdf1c, 0x4efd,
         { 0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0 } },
       14 };
-
-std::string WideToUtf8Local(
-    const std::wstring& text)
-{
-    if (text.empty())
-        return std::string();
-
-    int size =
-        WideCharToMultiByte(
-            CP_UTF8, 0, text.c_str(),
-            static_cast<int>(text.size()),
-            nullptr, 0, nullptr, nullptr);
-
-    std::string out(size > 0 ? size : 0, '\0');
-
-    if (size > 0)
-    {
-        WideCharToMultiByte(
-            CP_UTF8, 0, text.c_str(),
-            static_cast<int>(text.size()),
-            out.data(), size, nullptr, nullptr);
-    }
-
-    return out;
-}
 
 // Posicao de um dispositivo na lista de ativos (-1 = nao achou).
 // deviceId vazio = o padrao do Windows desse tipo.
@@ -346,7 +322,7 @@ std::vector<VoiceCapture::Device> VoiceCapture::ListDevices(
                     name.vt == VT_LPWSTR &&
                     name.pwszVal)
                 {
-                    entry.name = WideToUtf8Local(name.pwszVal);
+                    entry.name = WideToUtf8(name.pwszVal);
                 }
 
                 PropVariantClear(&name);

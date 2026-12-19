@@ -119,6 +119,11 @@ struct ClientLiveModel
     // true = so o som da janela compartilhada.
     bool windowAudioOnly = false;
 
+    // Borda do Windows em volta do que esta sendo compartilhado
+    // (a tela altera direto). nullptr = nao da pra tirar (antes
+    // do Windows 11).
+    bool* showBorder = nullptr;
+
     std::string invite;
 
     // IP local, pra conexao direta na mesma rede (so mostrado
@@ -262,6 +267,11 @@ struct ClientPickerModel
     bool* windowAudioOnly = nullptr;
 
     bool windowAudioSupported = false;
+
+    // Mostrar a borda amarela do Windows em volta do que esta
+    // sendo compartilhado (a tela altera direto). nullptr = o
+    // Windows nao deixa tirar (antes do 11): nem mostra a opcao.
+    bool* showBorder = nullptr;
 
     // true = ja esta transmitindo (o seletor esta trocando a
     // fonte); habilita "Cancelar".

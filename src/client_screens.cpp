@@ -544,6 +544,14 @@ void DrawClientLiveScreen(
 
     ImGui::Separator();
 
+    if (model.showBorder)
+    {
+        UiToggle(
+            "Mostrar borda na tela que está sendo compartilhada",
+            model.showBorder
+        );
+    }
+
 
     // --------------------------------------------------------
     // Como as pessoas entram: pela sala, codigo da sessao ou
@@ -1324,6 +1332,14 @@ void DrawClientPickerScreen(
         UiMutedText(
             "Em navegadores, vai o som do navegador inteiro "
             "(todas as abas)."
+        );
+    }
+
+    if (model.showBorder)
+    {
+        UiToggle(
+            "Mostrar borda na tela que está sendo compartilhada",
+            model.showBorder
         );
     }
 

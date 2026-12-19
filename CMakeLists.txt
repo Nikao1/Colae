@@ -201,13 +201,19 @@ target_compile_definitions(imgui PRIVATE
 # ============================================================
 #
 # WIN32 = programa de janela: o Windows nao abre console junto.
-# receiver.cpp e o programa (janela, Direct3D, interface, modo
-# Assistir); main.cpp + client_ui.cpp sao o modo Transmitir
-# (namespace sender - ver sender.h).
+# receiver*.cpp sao o programa (janela, Direct3D, interface,
+# modo Assistir, salas - ver receiver_internal.h); main.cpp +
+# client_ui.cpp sao o modo Transmitir (namespace sender - ver
+# sender.h).
 
 add_executable(stream-project WIN32
     # Programa + modo Assistir
     src/receiver.cpp
+    src/receiver_internal.h
+    src/receiver_stream.cpp
+    src/receiver_render.cpp
+    src/receiver_room.cpp
+    src/receiver_ui.cpp
     src/receiver_screens.cpp
     src/receiver_screens.h
     src/video_reassembly.cpp
@@ -244,6 +250,7 @@ add_executable(stream-project WIN32
     src/udp_audio_server.h
 
     # Comum
+    src/text_utf8.h
     src/app_settings.cpp
     src/app_settings.h
     src/power_mode.cpp
@@ -264,6 +271,8 @@ add_executable(stream-project WIN32
     src/ui_sounds.h
     src/room_client.cpp
     src/room_crypto.cpp
+    src/base64url.cpp
+    src/base64url.h
     src/room_crypto.h
     src/room_client.h
     src/image_codec.cpp

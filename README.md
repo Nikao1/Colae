@@ -55,7 +55,7 @@ A ideia é ser o contrário de pesado e de "passa tudo pelo servidor de alguém"
 - **Transmissão de tela** inteira ou de uma janela, com som do computador ou só
   da janela; qualidade de 480p a nativa, até 60 FPS; até **8 pessoas assistindo**
   cada transmissão. Codificação por hardware (NVIDIA, AMD ou Intel) quando
-  disponível.
+  disponível. No Windows 11 dá para tirar a borda amarela da captura.
 - Várias pessoas podem transmitir ao mesmo tempo; cada um escolhe quem assistir,
   com prévia de cada transmissão na sala.
 - **Canal de voz** com redução de ruído (RNNoise, intensidade leve/normal/forte), segurar para falar ou
@@ -158,7 +158,9 @@ Passo a passo em [HOSPEDAR.md](HOSPEDAR.md).
 
 | Pasta / arquivo | O que é |
 |---|---|
-| `src/receiver.cpp` | Programa principal: janela, salas, assistir, voz |
+| `src/receiver.cpp` | Programa principal: janela, configurações, bandeja, conexão |
+| `src/receiver_stream.cpp`, `src/receiver_render.cpp` | Assistir: rede, decodificação e desenho do vídeo |
+| `src/receiver_room.cpp`, `src/receiver_ui.cpp` | Sala (entrar, convites, voz, chat) e interface sobre o vídeo |
 | `src/receiver_screens.cpp` | Telas da interface (início, sala, vídeo, configurações) |
 | `src/main.cpp`, `src/client_*.cpp` | Modo transmitir (captura, codificação, envio) |
 | `src/voice_*.cpp` | Canal de voz |

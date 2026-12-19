@@ -81,3 +81,64 @@ public:
 private:
     std::wstring m_path;
 };
+
+
+// ============================================================
+// Gravar so quando assentar
+// ============================================================
+//
+// Pra configuracoes que mudam pela interface a cada frame
+// (arrastar o volume, por exemplo): ShouldSave() devolve true
+// so quando o valor mudou e ficou parado por meio segundo - ai
+// grava-se Value(). A primeira chamada so guarda o que acabou de
+// ser carregado. T precisa de ==.
+// ============================================================
+
+template <typename T>
+class SaveWhenSettled
+{
+public:
+    bool ShouldSave(
+        const T& now)
+    {
+        ULONGLONG tick = GetTickCount64();
+
+        if (!m_started)
+        {
+            m_saved = now;
+            m_pending = now;
+            m_started = true;
+
+            return false;
+        }
+
+        if (!(now == m_pending))
+        {
+            m_pending = now;
+            m_pendingSince = tick;
+
+            return false;
+        }
+
+        if (m_pending == m_saved ||
+            tick - m_pendingSince < 500)
+        {
+            return false;
+        }
+
+        m_saved = m_pending;
+
+        return true;
+    }
+
+    const T& Value() const
+    {
+        return m_saved;
+    }
+
+private:
+    bool m_started = false;
+    T m_saved{};
+    T m_pending{};
+    ULONGLONG m_pendingSince = 0;
+};

@@ -3,12 +3,14 @@
 
 #include "signaling_client.h"
 #include "room_crypto.h"
+#include "base64url.h"
 #include "version.h"
 
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
 #include <winhttp.h>
+#include "text_utf8.h"
 
 #include <chrono>
 #include <utility>
@@ -34,17 +36,6 @@ constexpr int POLL_INTERVAL_SECONDS = 2;
 // STREAM_SIGNALING_URL, sem precisar recompilar.
 constexpr const char* DEFAULT_SIGNALING_URL =
     "https://colae.onrender.com";
-
-
-std::wstring ToWide(
-    const std::string& text)
-{
-    // URLs, caminhos e codigos aqui sao sempre ASCII.
-    return std::wstring(
-        text.begin(),
-        text.end()
-    );
-}
 
 
 // ------------------------------------------------------------
@@ -156,7 +147,7 @@ bool HttpRequestTo(
     outResponse.clear();
 
     std::wstring url =
-        ToWide(baseUrl);
+        Utf8ToWide(baseUrl);
 
     wchar_t host[256]{};
 
@@ -223,7 +214,7 @@ bool HttpRequestTo(
             break;
 
         std::wstring widePath =
-            ToWide(path);
+            Utf8ToWide(path);
 
         request =
             WinHttpOpenRequest(
@@ -1413,12 +1404,10 @@ bool SignalingCreateRoom(
     if (!HttpPostWaking(
             "/rooms",
             "name=" + UrlEncode(name) +
-                (saltHex.empty() ? std::string()
-                                 : "&e2e=1&salt=" + saltHex) +
+                "&e2e=1&salt=" + saltHex +
                 (title.empty() ? std::string()
                                : "&title=" + UrlEncode(title)) +
-                (verifier.empty() ? std::string()
-                                  : "&verifier=" + verifier) +
+                "&verifier=" + verifier +
                 (wantedCode.empty() ? std::string()
                                     : "&code=" + wantedCode),
             "code",
@@ -1459,7 +1448,7 @@ bool SignalingCreateRoom(
 
     // Servidor antigo ignora a criptografia de ponta a ponta:
     // melhor nao criar a sala do que criar uma sem protecao.
-    if (!saltHex.empty() && fields["e2e"] != "1")
+    if (fields["e2e"] != "1")
     {
         outError =
             "o servidor de sinalizacao esta desatualizado (sem "
@@ -1486,11 +1475,9 @@ bool SignalingCreateRoom(
 
 RoomJoinResult SignalingRoomInfo(
     const std::string& code,
-    bool& outEncrypted,
     std::string& outSaltHex,
     std::string& outError)
 {
-    outEncrypted = false;
     outSaltHex.clear();
 
     DWORD status = 0;
@@ -1524,7 +1511,17 @@ RoomJoinResult SignalingRoomInfo(
 
     auto fields = ParseKeyValues(response);
 
-    outEncrypted = fields["e2e"] == "1";
+    // Sala sem criptografia de ponta a ponta (servidor de uma
+    // versao antiga): nao entra.
+    if (fields["e2e"] != "1" || fields["salt"].empty())
+    {
+        outError =
+            "o servidor de sinalizacao esta desatualizado (sem "
+            "criptografia de ponta a ponta)";
+
+        return RoomJoinResult::Error;
+    }
+
     outSaltHex = fields["salt"];
 
     return RoomJoinResult::Joined;
@@ -1534,7 +1531,6 @@ RoomJoinResult SignalingRoomInfo(
 RoomJoinResult SignalingJoinRoom(
     const std::string& code,
     const std::string& name,
-    bool encrypted,
     const std::string& verifier,
     RoomMembership& outMembership,
     RoomState& outState,
@@ -1547,9 +1543,7 @@ RoomJoinResult SignalingJoinRoom(
     if (!HttpPostWaking(
             "/rooms/" + code + "/join",
             "name=" + UrlEncode(name) +
-                (encrypted ? "&e2e=1" : "") +
-                (verifier.empty() ? std::string()
-                                  : "&verifier=" + verifier),
+                "&e2e=1&verifier=" + verifier,
             "member_id",
             status,
             response,
@@ -1816,7 +1810,7 @@ bool SignalingRoomPresent(
 }
 
 
-// (Base64UrlEncode/Decode: room_crypto.h)
+// (Base64UrlEncode/Decode: base64url.h)
 
 
 namespace

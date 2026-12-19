@@ -135,6 +135,12 @@ bool g_windowAudioSupported = false;
 
 bool g_windowAudioOnly = false;
 
+// Borda amarela do Windows em volta do que esta sendo capturado
+// (desligavel so do Windows 11 em diante).
+bool g_captureBorderSupported = false;
+
+bool g_showCaptureBorder = true;
+
 // O aviso de "janela preta" foi dispensado (vale ate a proxima
 // escolha do que compartilhar).
 bool g_blackCaptureDismissed = false;
@@ -1006,16 +1012,25 @@ void DrawUi(
         model.liveSlots = &g_liveSlots;
         model.windowAudioOnly = &g_windowAudioOnly;
         model.windowAudioSupported = g_windowAudioSupported;
+        model.showBorder =
+            g_captureBorderSupported ? &g_showCaptureBorder : nullptr;
         model.switching = g_captureRunning;
         model.error = g_pickerError;
         model.offerAdmin =
             g_captureAccessDenied &&
             !g_pickerError.empty();
 
+        bool showBorder = g_showCaptureBorder;
+
         DrawClientPickerScreen(
             model,
             actions
         );
+
+        if (g_showCaptureBorder != showBorder)
+        {
+            SetCaptureBorderHidden(!g_showCaptureBorder);
+        }
 
         return;
     }
@@ -1088,6 +1103,8 @@ void DrawUi(
     model.fpsIndex = &g_fpsIndex;
     model.inRoom = g_roomMode;
     model.roomPreview = g_roomMode ? &g_roomPreviewUi : nullptr;
+    model.showBorder =
+        g_captureBorderSupported ? &g_showCaptureBorder : nullptr;
     model.canStop = !g_sessionPending;
 
     // Upload estimado: uma copia do video por pessoa, mais ~8%
@@ -1148,10 +1165,17 @@ void DrawUi(
         model.hidden = g_roomPanelHidden;
     }
 
+    bool showBorder = g_showCaptureBorder;
+
     DrawClientLiveScreen(
         model,
         actions
     );
+
+    if (g_showCaptureBorder != showBorder)
+    {
+        SetCaptureBorderHidden(!g_showCaptureBorder);
+    }
 }
 
 } // namespace
@@ -1219,6 +1243,14 @@ void LoadClientSettings()
     g_roomPreviewUi =
         settings.GetInt(L"PreviaNaSala", 1) != 0;
 
+    if (g_captureBorderSupported)
+    {
+        g_showCaptureBorder =
+            settings.GetInt(L"BordaDaCaptura", 1) != 0;
+
+        SetCaptureBorderHidden(!g_showCaptureBorder);
+    }
+
     g_roomPreview = g_roomPreviewUi;
 }
 
@@ -1233,75 +1265,51 @@ void SaveClientSettingsIfChanged()
         int fps;
         int audio;
         bool windowAudio;
+        bool border;
 
-        bool operator==(const Saved& other) const
-        {
-            return quality == other.quality &&
-                   fps == other.fps &&
-                   audio == other.audio &&
-                   windowAudio == other.windowAudio;
-        }
+        bool operator==(const Saved&) const = default;
     };
 
-    static bool haveSaved = false;
-    static Saved saved{};
-    static Saved pending{};
-    static ULONGLONG pendingSince = 0;
+    static SaveWhenSettled<Saved> saver;
 
-    Saved now{
-        g_qualityIndex,
-        g_fpsIndex,
-        g_audioIndex,
-        g_windowAudioOnly
-    };
-
-    if (!haveSaved)
-    {
-        saved = now;
-        pending = now;
-        haveSaved = true;
-
-        return;
-    }
-
-    ULONGLONG tick =
-        GetTickCount64();
-
-    if (!(now == pending))
-    {
-        pending = now;
-        pendingSince = tick;
-
-        return;
-    }
-
-    if (pending == saved ||
-        tick - pendingSince < 500)
+    if (!saver.ShouldSave({
+            g_qualityIndex,
+            g_fpsIndex,
+            g_audioIndex,
+            g_windowAudioOnly,
+            g_showCaptureBorder }))
     {
         return;
     }
+
+    const Saved& saved = saver.Value();
 
     AppSettings& settings =
         ClientSettings();
 
-    settings.SetInt(L"Qualidade", pending.quality);
-    settings.SetInt(L"FPS", pending.fps);
+    settings.SetInt(L"Qualidade", saved.quality);
+    settings.SetInt(L"FPS", saved.fps);
 
     settings.SetString(
         L"DispositivoSom",
-        pending.audio >= 1 &&
-        pending.audio <= static_cast<int>(g_audioDevices.size())
-            ? g_audioDevices[pending.audio - 1].id
+        saved.audio >= 1 &&
+        saved.audio <= static_cast<int>(g_audioDevices.size())
+            ? g_audioDevices[saved.audio - 1].id
             : std::wstring());
 
     if (g_windowAudioSupported)
     {
         settings.SetInt(
             L"SomSoDaJanela",
-            pending.windowAudio ? 1 : 0);
+            saved.windowAudio ? 1 : 0);
     }
 
-    saved = pending;
+    if (g_captureBorderSupported)
+    {
+        settings.SetInt(
+            L"BordaDaCaptura",
+            saved.border ? 1 : 0);
+    }
 }
 
 
@@ -1328,6 +1336,9 @@ void ClientUiInit(
 
     g_windowAudioOnly =
         g_windowAudioSupported;
+
+    g_captureBorderSupported =
+        CaptureBorderToggleSupported();
 
 
     // Dispositivos de som pra lista da tela inicial.
@@ -1823,12 +1834,6 @@ void DrawOptionsPanel(
         return;
 
     ClientUiDrawFrame(outGoHome, true, &outOpenShareView);
-}
-
-
-bool IsOpen()
-{
-    return g_open;
 }
 
 

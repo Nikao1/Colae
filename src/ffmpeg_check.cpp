@@ -5,7 +5,6 @@
 
 #include <windows.h>
 
-#include <iostream>
 
 
 bool CheckFfmpegAvailable(
@@ -138,23 +137,3 @@ bool CheckFfmpegAvailable(
     return ok;
 }
 
-
-void PrintFfmpegHelp(
-    const std::string& problem)
-{
-    std::cout
-        << "\n========================================\n"
-        << "PROBLEMA COM O FFMPEG\n"
-        << "========================================\n"
-        << "Motivo: " << problem << ".\n\n"
-        << "Sem o ffmpeg nao ha video. Como resolver:\n"
-        << " 1. Baixe \"ffmpeg-release-essentials.zip\" em\n"
-        << "    https://www.gyan.dev/ffmpeg/builds/\n"
-        << " 2. Extraia e copie o ffmpeg.exe da pasta \"bin\"\n"
-        << "    para a MESMA pasta deste programa.\n\n"
-        << "O arquivo certo tem dezenas de MB. Se o seu tem\n"
-        << "poucos KB, e so um atalho (comum quando o ffmpeg\n"
-        << "foi instalado por Chocolatey, Scoop ou winget) e\n"
-        << "nao funciona fora do computador de origem.\n"
-        << "========================================\n\n";
-}

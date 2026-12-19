@@ -116,6 +116,15 @@ bool CaptureLooksBlack();
 // Janela sendo capturada (nullptr = uma tela inteira).
 HWND CaptureWindowHandle();
 
+// Borda amarela do Windows em volta do que esta sendo capturado:
+// so da pra tirar do Windows 11 em diante. Vale na hora (inclusive
+// com a captura rodando).
+bool CaptureBorderToggleSupported();
+
+void SetCaptureBorderHidden(
+    bool hidden
+);
+
 // Manda pra quem assiste (e pra previa) o quadro "Transmissao
 // pausada" (a janela compartilhada fechou).
 void SubmitPausedFrame();

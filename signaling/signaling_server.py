@@ -43,32 +43,33 @@ escolhe quem ver). A sala so guarda quem esta nela e o codigo de
 SESSAO de cada um que transmite - quem assiste entra nessa
 sessao pelo fluxo normal acima ("join"/"announce"):
 
-    POST /rooms                       name, [e2e=1, salt, title,
-                                       verifier, code]
+    POST /rooms                       name, e2e=1, salt, verifier,
+                                      [title, code]
                                       -> code, member_id, token,
                                          ttl + estado da sala
         code (opcional): recriar uma sala que esvaziou com o MESMO
         codigo (o convite antigo continua valendo). 409 se o
         codigo estiver em uso.
-        verifier (opcional, 64 hex): comprovante tirado da chave da
-        sala (de mao unica). Quem entra depois precisa mandar o
-        mesmo - sem o segredo do convite, nao entra.
-    POST /rooms/<code>/info           -> e2e (0|1), [salt]
+        verifier (64 hex): comprovante tirado da chave da sala (de
+        mao unica). Quem entra depois precisa mandar o mesmo - sem
+        o segredo do convite, nao entra.
+    POST /rooms/<code>/info           -> e2e=1, salt
     GET  /j                           pagina do link de convite
                                       (/j#RWRSAP-K7F9QM2X abre o
                                       programa; o codigo depois do
                                       # nao chega aqui)
-    POST /rooms/<code>/join           name, [e2e=1, verifier]
+    POST /rooms/<code>/join           name, e2e=1, verifier
                                       -> member_id, token, ttl +
                                          estado da sala
 
-    Criptografia de ponta a ponta (e2e=1): o programa tranca
-    nomes, descricoes, chat e previas com uma chave que vem de
-    um segredo que NUNCA chega aqui (vai so no codigo que as
-    pessoas passam entre si). Este servidor guarda esses campos
-    como texto opaco ("e1.<base64>") e nao consegue le-los. So o
-    "sal" da chave fica aqui (nao e segredo). Sala e2e recusa
-    quem nao sabe criptografar (versoes antigas): HTTP 426.
+    Toda sala tem criptografia de ponta a ponta: o programa
+    tranca nomes, descricoes, chat, previas, fotos e recados com
+    uma chave que vem de um segredo que NUNCA chega aqui (vai so
+    no codigo que as pessoas passam entre si). Este servidor
+    guarda esses campos como texto opaco ("e1.<base64>") e nao
+    consegue le-los. So o "sal" da chave fica aqui (nao e
+    segredo). Versao antiga (sem e2e=1 ou sem verifier): HTTP
+    426, pra pedir que atualize.
     POST /rooms/<code>/heartbeat      member_id, token
                                       -> estado da sala
     POST /rooms/<code>/present        member_id, token,
@@ -80,8 +81,8 @@ sessao pelo fluxo normal acima ("join"/"announce"):
                                       -> ok, id
     POST /rooms/<code>/title          member_id, token, [title]
                                       -> ok
-        Nome da sala (opcional; trancado nas salas e2e). Sem
-        title = sala sem nome.
+        Nome da sala (opcional, trancado). Sem title = sala sem
+        nome.
     POST /rooms/<code>/voice          member_id, token,
                                       [session_code, session_token]
                                       -> ok
@@ -97,14 +98,14 @@ sessao pelo fluxo normal acima ("join"/"announce"):
                                       -> image, version
     POST /rooms/<code>/avatar         member_id, token, [image]
                                       -> ok
-        Foto de perfil (JPEG pequeno, criptografado nas salas
-        e2e). Sem image = tira. So em memoria; some quando a
+        Foto de perfil (JPEG pequeno, criptografado). Sem image =
+        tira. So em memoria; some quando a
         pessoa sai da sala.
     POST /rooms/<code>/avatar_get     member_id, token, target
                                       -> image, version
     POST /rooms/<code>/status         member_id, token, [status]
                                       -> ok
-        Status da pessoa (so salas e2e, trancado): o recado que ela
+        Status da pessoa (trancado): o recado que ela
         escreveu ("ja volto") e com quem a voz dela esta conectada.
         Vai no estado da sala (5o campo de member_<i>). Sem status
         = limpa. So em memoria.
@@ -172,13 +173,10 @@ RATE_LIMIT_MAX_REQUESTS = 600
 ROOM_MEMBER_TTL_SECONDS = 20    # some quem parar de mandar heartbeat
 MAX_ROOMS = 2000
 MAX_ROOM_MEMBERS = 10         # voz: 9 conexoes por pessoa; transmissao: ate 8 assistindo
-MAX_NAME_LENGTH = 32
-MAX_LABEL_LENGTH = 80
-MAX_CHAT_LENGTH = 300
 CHAT_HISTORY = 50               # mensagens guardadas por sala (memoria)
 MAX_THUMB_BYTES = 30000         # previa da transmissao (JPEG pequeno)
 
-# Campos criptografados (salas e2e): "e1." + base64url. O texto
+# Campos criptografados: "e1." + base64url. O texto
 # original continua limitado pelo programa; aqui so o tamanho
 # do embrulho.
 MAX_SEALED_NAME = 400
@@ -283,31 +281,16 @@ def _valid_port(text):
     return text.isdigit() and 1 <= int(text) <= 65535
 
 
-def _clean_text(text, limit):
-    """Nome/descricao vindos do programa: sem caracteres de
-    controle, sem espacos sobrando, com tamanho limitado."""
-    text = "".join(c for c in text if c.isprintable())
-    return " ".join(text.split())[:limit]
-
-
 _SEALED_CHARS = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
                     "0123456789-_=")
 
 
 def _sealed(text, limit):
-    """Campo criptografado (salas e2e) valido, ou None."""
+    """Campo criptografado valido, ou None."""
     if (text.startswith("e1.") and 3 < len(text) <= limit and
             all(c in _SEALED_CHARS for c in text[3:])):
         return text
     return None
-
-
-def _field(room, text, plain_limit, sealed_limit):
-    """Nome/descricao/chat: sala e2e so aceita o campo trancado;
-    sala comum, texto limpo."""
-    if room.get("e2e"):
-        return _sealed(text, sealed_limit)
-    return _clean_text(text, plain_limit)
 
 
 def _valid_code(code):
@@ -815,28 +798,23 @@ class Handler(BaseHTTPRequestHandler):
 
     # -------------------------- salas -------------------------
 
-    def _room_name(self, form, e2e=False):
-        if e2e:
-            return _sealed(form.get("name", ""), MAX_SEALED_NAME)
-        name = _clean_text(form.get("name", ""), MAX_NAME_LENGTH)
-        return name or "Sem nome"
+    def _room_name(self, form):
+        return _sealed(form.get("name", ""), MAX_SEALED_NAME)
 
-    def _room_title_field(self, form, e2e):
+    def _room_title_field(self, form):
         """Nome da sala: vazio (sem nome) ou valido; None =
         invalido."""
         text = form.get("title", "")
         if not text:
             return ""
-        if e2e:
-            return _sealed(text, MAX_SEALED_NAME)
-        return _clean_text(text, MAX_NAME_LENGTH)
+        return _sealed(text, MAX_SEALED_NAME)
 
     def _room_title(self, code, form):
         with _lock:
             room, member = self._room_member(code, form)
             if room is None:
                 return self._error(404, "not_in_room")
-            title = self._room_title_field(form, bool(room.get("e2e")))
+            title = self._room_title_field(form)
             if title is None:
                 return self._error(400, "invalid_fields")
             room["title"] = title
@@ -849,8 +827,6 @@ class Handler(BaseHTTPRequestHandler):
             if room is None:
                 return self._error(404, "not_in_room")
             if text:
-                if not room.get("e2e"):
-                    return self._error(400, "invalid_fields")
                 text = _sealed(text, MAX_SEALED_STATUS)
                 if text is None:
                     return self._error(400, "invalid_fields")
@@ -888,23 +864,22 @@ class Handler(BaseHTTPRequestHandler):
         return room, member
 
     def _room_create(self, form):
-        e2e = form.get("e2e") == "1"
+        # Versao antiga (sem criptografia ou sem comprovante):
+        # pede pra atualizar.
+        if form.get("e2e") != "1" or not form.get("verifier"):
+            return self._error(426, "upgrade_required")
         salt = form.get("salt", "")
-        if e2e and (len(salt) != 32 or
-                    any(c not in "0123456789abcdefABCDEF" for c in salt)):
+        verifier = form.get("verifier", "")
+        if not _valid_hex(salt, 32) or not _valid_hex(verifier, 64):
             return self._error(400, "invalid_fields")
-        name = self._room_name(form, e2e)
+        name = self._room_name(form)
         if name is None:
             return self._error(400, "invalid_fields")
-        title = self._room_title_field(form, e2e)
+        title = self._room_title_field(form)
         if title is None:
             return self._error(400, "invalid_fields")
-        verifier = form.get("verifier", "")
-        if verifier and (not e2e or not _valid_hex(verifier, 64)):
-            return self._error(400, "invalid_fields")
         wanted = form.get("code", "").upper()
-        if wanted and (not e2e or not verifier or
-                       not _valid_code(wanted)):
+        if wanted and not _valid_code(wanted):
             return self._error(400, "invalid_fields")
         with _lock:
             if len(_rooms) >= MAX_ROOMS:
@@ -917,18 +892,14 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 code = _new_code()
             room = {"members": {}, "chat": [], "next_chat_id": 1,
-                    "next_thumb": 1, "e2e": e2e, "title": title,
-                    "salt": salt.lower() if e2e else "",
-                    "verifier": verifier.lower(),
-                    # Sala recriada: so entra quem manda o
-                    # comprovante. Sala nova: versoes antigas (sem
-                    # comprovante) ainda entram.
-                    "verifier_required": bool(wanted)}
+                    "next_thumb": 1, "title": title,
+                    "salt": salt.lower(),
+                    "verifier": verifier.lower()}
             _rooms[code] = room
             member_id, token = self._add_member(room, name)
             fields = {"code": code, "member_id": member_id,
                       "token": token, "ttl": ROOM_MEMBER_TTL_SECONDS,
-                      "e2e": 1 if e2e else 0}
+                      "e2e": 1}
             fields.update(_room_state(room))
         self._reply(200, fields)
 
@@ -937,9 +908,7 @@ class Handler(BaseHTTPRequestHandler):
             room = _rooms.get(code)
             if room is None:
                 return self._error(404, "room_not_found")
-            fields = {"e2e": 1 if room.get("e2e") else 0}
-            if room.get("e2e"):
-                fields["salt"] = room["salt"]
+            fields = {"e2e": 1, "salt": room["salt"]}
         self._reply(200, fields)
 
     def _room_join(self, code, form):
@@ -949,22 +918,15 @@ class Handler(BaseHTTPRequestHandler):
                 # Pode ser um codigo de SESSAO (versoes sem sala):
                 # quem chama tenta o "join" de sessao em seguida.
                 return self._error(404, "room_not_found")
-            e2e = bool(room.get("e2e"))
-            # Versao antiga numa sala criptografada: nao entende
-            # os nomes/chat - recusa com um codigo proprio.
-            if e2e and form.get("e2e") != "1":
+            # Versao antiga (sem criptografia ou sem comprovante):
+            # pede pra atualizar.
+            sent = form.get("verifier", "").lower()
+            if form.get("e2e") != "1" or not sent:
                 return self._error(426, "upgrade_required")
-            # Sala com comprovante: so entra quem tem o segredo
-            # (versao antiga, sem comprovante: pede atualizar).
-            verifier = room.get("verifier", "")
-            if verifier:
-                sent = form.get("verifier", "").lower()
-                if not sent:
-                    if room.get("verifier_required"):
-                        return self._error(426, "upgrade_required")
-                elif not secrets.compare_digest(verifier, sent):
-                    return self._error(403, "wrong_key")
-            name = self._room_name(form, e2e)
+            # So entra quem tem o segredo do convite.
+            if not secrets.compare_digest(room["verifier"], sent):
+                return self._error(403, "wrong_key")
+            name = self._room_name(form)
             if name is None:
                 return self._error(400, "invalid_fields")
             if len(room["members"]) >= MAX_ROOM_MEMBERS:
@@ -995,8 +957,7 @@ class Handler(BaseHTTPRequestHandler):
             room, member = self._room_member(code, form)
             if room is None:
                 return self._error(404, "not_in_room")
-            text = _field(room, form.get("text", ""),
-                          MAX_CHAT_LENGTH, MAX_SEALED_CHAT)
+            text = _sealed(form.get("text", ""), MAX_SEALED_CHAT)
             if not text:
                 return self._error(400, "invalid_fields")
             message_id = room["next_chat_id"]
@@ -1017,11 +978,9 @@ class Handler(BaseHTTPRequestHandler):
             room, member = self._room_member(code, form)
             if room is None:
                 return self._error(404, "not_in_room")
-            label = _field(room, form.get("label", ""),
-                           MAX_LABEL_LENGTH, MAX_SEALED_LABEL)
+            label = _sealed(form.get("label", ""), MAX_SEALED_LABEL)
             if label is None:
-                # Descricao vazia/estranha numa sala e2e: sem
-                # descricao.
+                # Descricao vazia/estranha: sem descricao.
                 label = ""
             # So publica sessao que e DELE (prova: o token da
             # sessao) - ninguem anuncia a transmissao de outro.
@@ -1075,10 +1034,9 @@ class Handler(BaseHTTPRequestHandler):
                 image = base64.urlsafe_b64decode(text.encode("ascii"))
             except (binascii.Error, ValueError, UnicodeEncodeError):
                 return self._error(400, "invalid_fields")
-            # So JPEG (ou JPEG criptografado: "SPE1"), pequeno.
+            # So JPEG criptografado ("SPE1"), pequeno.
             if (len(image) > MAX_THUMB_BYTES or
-                    not (image.startswith(b"\xff\xd8") or
-                         image.startswith(b"SPE1"))):
+                    not image.startswith(b"SPE1")):
                 return self._error(400, "invalid_fields")
         with _lock:
             room, member = self._room_member(code, form)
@@ -1121,18 +1079,14 @@ class Handler(BaseHTTPRequestHandler):
                 image = base64.urlsafe_b64decode(text.encode("ascii"))
             except (binascii.Error, ValueError, UnicodeEncodeError):
                 return self._error(400, "invalid_fields")
+            # So foto criptografada ("SPE1"), pequena.
             if (len(image) > MAX_AVATAR_BYTES or
-                    not (image.startswith(b"\xff\xd8") or
-                         image.startswith(b"SPE1"))):
+                    not image.startswith(b"SPE1")):
                 return self._error(400, "invalid_fields")
         with _lock:
             room, member = self._room_member(code, form)
             if room is None:
                 return self._error(404, "not_in_room")
-            # Sala e2e: so foto criptografada.
-            if (image is not None and room.get("e2e") and
-                    not image.startswith(b"SPE1")):
-                return self._error(400, "invalid_fields")
             if image is None:
                 member.pop("avatar", None)
                 member.pop("avatar_version", None)

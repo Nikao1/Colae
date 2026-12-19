@@ -1001,25 +1001,8 @@ void DrawToasts(
 }
 
 
-// Paineis flutuantes (chat, pessoas, barra da sala): margem
-// interna menor que a das telas - o X fica perto da borda e nao
-// sobra espaco vazio.
 // Largura do painel de pessoas (o do video fica ao lado dele).
 constexpr float PEOPLE_PANEL_WIDTH = 290.0f;
-
-
-void PushFloatingPanelStyle()
-{
-    ImGui::PushStyleVar(
-        ImGuiStyleVar_WindowPadding,
-        ImVec2(14.0f * UiScale(), 12.0f * UiScale()));
-}
-
-
-void PopFloatingPanelStyle()
-{
-    ImGui::PopStyleVar();
-}
 
 
 // ============================================================

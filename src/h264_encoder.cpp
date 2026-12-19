@@ -8,6 +8,7 @@
 #include <vector>
 
 #include <dxgi.h>
+#include "text_utf8.h"
 #pragma comment(lib, "dxgi.lib")
 
 
@@ -79,30 +80,8 @@ namespace
                 }
 
 
-                int size =
-                    WideCharToMultiByte(
-                        CP_UTF8, 0,
-                        desc.Description, -1,
-                        nullptr, 0,
-                        nullptr, nullptr
-                    );
-
-
-                std::string narrowDesc(
-                    size > 0 ? size - 1 : 0,
-                    '\0'
-                );
-
-
-                if (size > 0)
-                {
-                    WideCharToMultiByte(
-                        CP_UTF8, 0,
-                        desc.Description, -1,
-                        narrowDesc.data(), size,
-                        nullptr, nullptr
-                    );
-                }
+                std::string narrowDesc =
+                    WideToUtf8(desc.Description);
 
 
                 std::cout

@@ -6,6 +6,7 @@
 #include <windows.h>
 #include <winhttp.h>
 #include <shellapi.h>
+#include "text_utf8.h"
 
 #include <algorithm>
 #include <atomic>
@@ -62,21 +63,6 @@ State& S()
     static State* state = new State();
 
     return *state;
-}
-
-
-std::wstring Widen(const std::string& text)
-{
-    if (text.empty())
-        return std::wstring();
-
-    int size = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
-
-    std::wstring out(static_cast<size_t>(size), L'\0');
-
-    MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), out.data(), size);
-
-    return out;
 }
 
 
@@ -161,7 +147,7 @@ bool Download(
     std::vector<uint8_t>& out,
     std::string& outError)
 {
-    std::wstring wideUrl = Widen(url);
+    std::wstring wideUrl = Utf8ToWide(url);
 
     wchar_t host[256]{};
     wchar_t path[2048]{};
@@ -401,7 +387,7 @@ void DownloadWorker()
 
     CreateDirectoryW(folder.c_str(), nullptr);
 
-    std::wstring path = folder + L"\\Instalar-Colae-" + Widen(version) + L".exe";
+    std::wstring path = folder + L"\\Instalar-Colae-" + Utf8ToWide(version) + L".exe";
 
     FILE* file = _wfopen(path.c_str(), L"wb");
 
@@ -617,7 +603,7 @@ void OpenReleasePage()
     if (!TrustedUrl(page))
         page = RELEASES_PAGE;
 
-    ShellExecuteW(nullptr, L"open", Widen(page).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    ShellExecuteW(nullptr, L"open", Utf8ToWide(page).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
 

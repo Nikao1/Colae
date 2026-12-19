@@ -26,8 +26,3 @@ bool CheckFfmpegAvailable(
     std::string& outProblem
 );
 
-
-// Imprime no console a explicacao e como corrigir.
-void PrintFfmpegHelp(
-    const std::string& problem
-);

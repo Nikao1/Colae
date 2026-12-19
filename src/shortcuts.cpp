@@ -4,6 +4,7 @@
 #include "shortcuts.h"
 
 #include <windows.h>
+#include "text_utf8.h"
 
 namespace
 {
@@ -63,25 +64,6 @@ const ShortcutDef DEFS[SHORTCUT_COUNT] =
         false
     },
 };
-
-
-std::string ToUtf8(
-    const wchar_t* text)
-{
-    int size =
-        WideCharToMultiByte(
-            CP_UTF8, 0, text, -1, nullptr, 0, nullptr, nullptr);
-
-    if (size <= 1)
-        return std::string();
-
-    std::string out(static_cast<size_t>(size - 1), '\0');
-
-    WideCharToMultiByte(
-        CP_UTF8, 0, text, -1, out.data(), size, nullptr, nullptr);
-
-    return out;
-}
 
 
 // Teclas "genericas" (Shift/Ctrl/Alt sem lado) aparecem junto
@@ -164,7 +146,7 @@ std::string ShortcutKeyName(
 
     if (scan != 0 && GetKeyNameTextW(param, name, 64) > 0)
     {
-        return ToUtf8(name);
+        return WideToUtf8(name);
     }
 
     return "Tecla " + std::to_string(vk);

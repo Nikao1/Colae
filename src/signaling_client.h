@@ -327,8 +327,8 @@ enum class RoomJoinResult
     Error
 };
 
-// saltHex: sal da chave da sala (vazio = sala sem criptografia
-// de ponta a ponta - nao usado mais por esta versao).
+// saltHex: sal da chave da sala (toda sala tem criptografia de
+// ponta a ponta).
 // title: nome da sala (ja trancado; vazio = sem nome).
 // verifier: comprovante da chave (RoomVerifier; quem entra
 // depois precisa mandar o mesmo). wantedCode: recriar uma sala
@@ -346,11 +346,10 @@ bool SignalingCreateRoom(
     std::string& outError
 );
 
-// Antes de entrar: a sala existe? tem criptografia de ponta a
-// ponta (e o sal da chave)?
+// Antes de entrar: a sala existe? (e o sal da chave). Sala sem
+// criptografia (servidor antigo) = Error.
 RoomJoinResult SignalingRoomInfo(
     const std::string& code,
-    bool& outEncrypted,
     std::string& outSaltHex,
     std::string& outError
 );
@@ -369,11 +368,10 @@ bool SignalingRoomTitle(
     std::string& outError
 );
 
-// encrypted: esta pessoa tem a chave da sala (nome ja trancado).
+// name ja trancado; verifier = RoomVerifier da chave.
 RoomJoinResult SignalingJoinRoom(
     const std::string& code,
     const std::string& name,
-    bool encrypted,
     const std::string& verifier,
     RoomMembership& outMembership,
     RoomState& outState,

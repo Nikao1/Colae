@@ -83,6 +83,7 @@ bool RoomKeyDerive(
 // Texto trancado: "e1." + base64url(nonce | mac | cifrado).
 // context (ex.: "chat|<id>") amarra o texto ao lugar dele: um
 // servidor malicioso nao consegue trocar um campo por outro.
+// Sem chave valida devolve vazio: texto puro nunca sai daqui.
 std::string RoomSealText(
     const RoomKey& key,
     const std::string& context,
@@ -111,12 +112,4 @@ bool RoomOpenBytes(
     std::vector<uint8_t>& outPlain
 );
 
-// Base64 "urlsafe" (- e _) com '=' no fim.
-std::string Base64UrlEncode(
-    const std::vector<uint8_t>& data
-);
-
-bool Base64UrlDecode(
-    const std::string& text,
-    std::vector<uint8_t>& out
-);
+// Base64UrlEncode/Decode: base64url.h

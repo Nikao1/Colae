@@ -9,6 +9,7 @@
 
 #define INITGUID
 #include <functiondiscoverykeys_devpkey.h>
+#include "text_utf8.h"
 
 #include <iostream>
 
@@ -281,56 +282,6 @@ HRESULT ActivateProcessLoopbackClient(
 // pra interface e pro log).
 // ============================================================
 
-namespace
-{
-    std::string NarrowString(
-        const std::wstring& wide)
-    {
-        if (wide.empty())
-        {
-            return std::string();
-        }
-
-
-        int size =
-            WideCharToMultiByte(
-                CP_UTF8,
-                0,
-                wide.c_str(),
-                -1,
-                nullptr,
-                0,
-                nullptr,
-                nullptr
-            );
-
-
-        std::string result(
-            size > 0
-            ? size - 1
-            : 0,
-            '\0'
-        );
-
-
-        if (size > 0)
-        {
-            WideCharToMultiByte(
-                CP_UTF8,
-                0,
-                wide.c_str(),
-                -1,
-                result.data(),
-                size,
-                nullptr,
-                nullptr
-            );
-        }
-
-
-        return result;
-    }
-}
 
 
 // ============================================================
@@ -501,7 +452,7 @@ bool AudioCapture::ListDevices(
                 varName.pwszVal)
             {
                 name =
-                    NarrowString(
+                    WideToUtf8(
                         varName.pwszVal
                     );
             }

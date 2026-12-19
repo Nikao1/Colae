@@ -29,12 +29,13 @@
 
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Metadata.h>
 #include <winrt/Windows.Graphics.Capture.h>
+#include <winrt/Windows.Security.Authorization.AppCapabilityAccess.h>
 #include <winrt/Windows.Graphics.DirectX.h>
 #include <winrt/Windows.Graphics.DirectX.Direct3D11.h>
 
 #include <iostream>
-#include <fstream>
 #include <vector>
 #include <thread>
 #include <mutex>
@@ -66,11 +67,11 @@ using namespace winrt::Windows::Graphics::DirectX::Direct3D11;
 // programa unico (Colae.exe) ele virou o motor do modo
 // Transmitir: captura, encoder, rede e audio - sem janela
 // propria. A janela, o Direct3D da tela e a interface sao do
-// programa (ver receiver.cpp); client_ui.cpp liga as duas
+// programa (ver receiver*.cpp); client_ui.cpp liga as duas
 // partes.
 //
 // Tudo fica no namespace "sender" pra nao se misturar com os
-// nomes do modo Assistir (receiver.cpp tambem tem g_hwnd,
+// nomes do modo Assistir (receiver*.cpp tambem tem g_hwnd,
 // g_running...).
 // ============================================================
 
@@ -188,6 +189,90 @@ bool CaptureLooksBlack()
 HWND CaptureWindowHandle()
 {
     return g_captureRunning ? g_captureWindow.load() : nullptr;
+}
+
+
+// Borda amarela que o Windows desenha em volta do que esta sendo
+// capturado. Desligar so existe do Windows 11 em diante. A borda
+// fica so na tela de quem transmite (nao entra na imagem), entao
+// nao muda o desempenho.
+bool g_captureBorderHidden = false;
+
+bool CaptureBorderToggleSupported()
+{
+    static const bool supported = []
+    {
+        try
+        {
+            return winrt::Windows::Foundation::Metadata::
+                ApiInformation::IsPropertyPresent(
+                    L"Windows.Graphics.Capture.GraphicsCaptureSession",
+                    L"IsBorderRequired");
+        }
+        catch (...)
+        {
+            return false;
+        }
+    }();
+
+    return supported;
+}
+
+
+// Pede ao Windows a captura sem borda (uma vez, numa thread a
+// parte: a resposta e assincrona). Programas instalados fora da
+// loja recebem na hora; sem a permissao a borda so continua.
+void RequestBorderlessAccess()
+{
+    static std::once_flag once;
+
+    std::call_once(once, []
+    {
+        std::thread([]
+        {
+            try
+            {
+                winrt::init_apartment(
+                    winrt::apartment_type::multi_threaded);
+
+                GraphicsCaptureAccess::RequestAccessAsync(
+                    GraphicsCaptureAccessKind::Borderless).get();
+            }
+            catch (...)
+            {
+            }
+        }).detach();
+    });
+}
+
+
+void ApplyCaptureBorder()
+{
+    if (!g_captureSession || !CaptureBorderToggleSupported())
+        return;
+
+    try
+    {
+        g_captureSession.IsBorderRequired(!g_captureBorderHidden);
+    }
+    catch (...)
+    {
+        // Recusado pelo Windows: fica com a borda.
+    }
+}
+
+
+void SetCaptureBorderHidden(
+    bool hidden)
+{
+    g_captureBorderHidden = hidden;
+
+    if (hidden && CaptureBorderToggleSupported())
+    {
+        RequestBorderlessAccess();
+    }
+
+    ApplyCaptureBorder();
 }
 
 
@@ -506,12 +591,6 @@ bool CopyTextureToPixels(
     uint32_t& width,
     uint32_t& height
 );
-
-void SaveTextureAsBMP(
-    ID3D11Texture2D* texture,
-    const wchar_t* filename
-);
-
 
 // ============================================================
 // H264 ENCODER THREAD
@@ -1326,168 +1405,6 @@ bool CopyTextureToPixels(
 
 
 // ============================================================
-// SAVE TEXTURE AS BMP
-// ============================================================
-
-#pragma pack(push, 1)
-
-struct BMPFileHeader
-{
-    uint16_t bfType;
-    uint32_t bfSize;
-    uint16_t bfReserved1;
-    uint16_t bfReserved2;
-    uint32_t bfOffBits;
-};
-
-
-struct BMPInfoHeader
-{
-    uint32_t biSize;
-    int32_t biWidth;
-    int32_t biHeight;
-    uint16_t biPlanes;
-    uint16_t biBitCount;
-    uint32_t biCompression;
-    uint32_t biSizeImage;
-    int32_t biXPelsPerMeter;
-    int32_t biYPelsPerMeter;
-    uint32_t biClrUsed;
-    uint32_t biClrImportant;
-};
-
-#pragma pack(pop)
-
-
-void SaveTextureAsBMP(
-    ID3D11Texture2D* texture,
-    const wchar_t* filename)
-{
-    if (!texture)
-        return;
-
-
-    std::vector<unsigned char> pixels;
-
-    uint32_t width = 0;
-    uint32_t height = 0;
-
-
-    if (!CopyTextureToPixels(
-            texture,
-            0,
-            0,
-            pixels,
-            width,
-            height))
-    {
-        return;
-    }
-
-
-    BMPFileHeader fileHeader{};
-
-    BMPInfoHeader infoHeader{};
-
-
-    const uint32_t imageSize =
-        width *
-        height *
-        4;
-
-
-    fileHeader.bfType =
-        0x4D42;
-
-
-    fileHeader.bfOffBits =
-        sizeof(BMPFileHeader) +
-        sizeof(BMPInfoHeader);
-
-
-    fileHeader.bfSize =
-        fileHeader.bfOffBits +
-        imageSize;
-
-
-    infoHeader.biSize =
-        sizeof(BMPInfoHeader);
-
-
-    infoHeader.biWidth =
-        static_cast<int32_t>(width);
-
-
-    infoHeader.biHeight =
-        -static_cast<int32_t>(height);
-
-
-    infoHeader.biPlanes =
-        1;
-
-
-    infoHeader.biBitCount =
-        32;
-
-
-    infoHeader.biCompression =
-        BI_RGB;
-
-
-    infoHeader.biSizeImage =
-        imageSize;
-
-
-    std::ofstream file(
-        filename,
-        std::ios::binary
-    );
-
-
-    if (!file)
-    {
-        std::cout
-            << "Nao foi possivel salvar BMP.\n";
-
-
-        return;
-    }
-
-
-    file.write(
-        reinterpret_cast<const char*>(
-            &fileHeader
-        ),
-        sizeof(fileHeader)
-    );
-
-
-    file.write(
-        reinterpret_cast<const char*>(
-            &infoHeader
-        ),
-        sizeof(infoHeader)
-    );
-
-
-    file.write(
-        reinterpret_cast<const char*>(
-            pixels.data()
-        ),
-        pixels.size()
-    );
-
-
-    std::cout
-        << "Frame salvo em BMP: "
-        << width
-        << "x"
-        << height
-        << "\n";
-}
-
-
-// ============================================================
 // UDP SERVER THREAD
 // ============================================================
 
@@ -2283,6 +2200,8 @@ bool StartCaptureForTarget(
         g_captureSawContent = false;
 
         g_captureStartMs = GetTickCount64();
+
+        ApplyCaptureBorder();
 
         g_captureSession.StartCapture();
 

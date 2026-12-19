@@ -239,12 +239,10 @@ RoomJoinResult RoomClient::Enter(
     {
         outKey = RoomKey{};
 
-        bool encrypted = false;
-
         std::string salt;
 
         RoomJoinResult result =
-            SignalingRoomInfo(roomCode, encrypted, salt, outError);
+            SignalingRoomInfo(roomCode, salt, outError);
 
         if (result == RoomJoinResult::NotFound &&
             secret.size() == ROOM_SECRET_LENGTH)
@@ -308,69 +306,29 @@ RoomJoinResult RoomClient::Enter(
         if (result != RoomJoinResult::Joined)
             return result;
 
-        if (encrypted)
+        if (secret.empty())
+            return RoomJoinResult::NeedsKey;
+
+        if (!RoomKeyDerive(secret, salt, outKey))
         {
-            if (secret.empty())
-                return RoomJoinResult::NeedsKey;
+            outError = "falha ao gerar a chave da sala";
 
-            if (!RoomKeyDerive(secret, salt, outKey))
-            {
-                outError = "falha ao gerar a chave da sala";
-
-                return RoomJoinResult::Error;
-            }
+            return RoomJoinResult::Error;
         }
 
         outSealedName =
             RoomSealText(outKey, CONTEXT_NAME, TruncateUtf8(plainName, 32));
 
-        result =
+        // O servidor confere o comprovante: segredo errado =
+        // WrongKey.
+        return
             SignalingJoinRoom(
                 roomCode,
                 outSealedName,
-                encrypted,
-                encrypted ? RoomVerifier(outKey) : std::string(),
+                RoomVerifier(outKey),
                 outMembership,
                 outState,
                 outError);
-
-        if (result != RoomJoinResult::Joined)
-            return result;
-
-        // Sala sem comprovante (criada por versao antiga): segredo
-        // errado = os nomes de quem ja esta la nao abrem. Sai e
-        // avisa.
-        if (encrypted)
-        {
-            bool anyOther = false;
-            bool anyOpened = false;
-
-            for (const RoomMember& member : outState.members)
-            {
-                if (member.id == outMembership.memberId)
-                    continue;
-
-                anyOther = true;
-
-                std::string plain;
-
-                if (RoomOpenText(outKey, CONTEXT_NAME, member.name, plain))
-                {
-                    anyOpened = true;
-                }
-            }
-
-            if (anyOther && !anyOpened)
-            {
-                std::string ignored;
-
-                SignalingRoomLeave(outMembership, ignored);
-
-                return RoomJoinResult::WrongKey;
-            }
-        }
-
-        return RoomJoinResult::Joined;
     }
 
     outError = "a sala estava sendo recriada ao mesmo tempo; tente de novo";
@@ -447,7 +405,6 @@ RoomJoinResult RoomClient::Join(
     std::cout
         << "Entrou na sala "
         << roomCode
-        << (key.valid ? " (criptografada)" : "")
         << " ("
         << state.members.size()
         << " pessoas)\n";
@@ -779,7 +736,7 @@ void RoomClient::Loop()
 
                 if (SignalingRoomStatus(
                         membership,
-                        wanted.empty() || !key.valid
+                        wanted.empty()
                         ? std::string()
                         : RoomSealText(key, CONTEXT_STATUS, wanted),
                         error))

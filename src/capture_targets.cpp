@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Nikao1 (github.com/Nikao1) - licença MIT (ver LICENSE)
 
 #include "capture_targets.h"
+#include "text_utf8.h"
 
 #include <dwmapi.h>
 
@@ -12,47 +13,6 @@
 
 namespace
 {
-
-std::string ToUtf8(
-    const std::wstring& wide)
-{
-    if (wide.empty())
-        return std::string();
-
-    int size =
-        WideCharToMultiByte(
-            CP_UTF8,
-            0,
-            wide.c_str(),
-            static_cast<int>(wide.size()),
-            nullptr,
-            0,
-            nullptr,
-            nullptr
-        );
-
-    std::string result(
-        size > 0 ? static_cast<size_t>(size) : 0,
-        '\0'
-    );
-
-    if (size > 0)
-    {
-        WideCharToMultiByte(
-            CP_UTF8,
-            0,
-            wide.c_str(),
-            static_cast<int>(wide.size()),
-            result.data(),
-            size,
-            nullptr,
-            nullptr
-        );
-    }
-
-    return result;
-}
-
 
 // "C:\...\chrome.exe" -> "chrome.exe"
 std::wstring ProcessFileName(
@@ -379,14 +339,14 @@ BOOL CALLBACK CollectWindow(
 
     target.kind = CaptureTargetKind::Window;
     target.window = window;
-    target.title = ToUtf8(title);
+    target.title = WideToUtf8(title);
     target.processId = processId;
     target.minimized = IsIconic(window) != FALSE;
 
     target.detail =
         processName.empty()
         ? std::string("programa desconhecido")
-        : ToUtf8(WithoutExtension(processName));
+        : WideToUtf8(WithoutExtension(processName));
 
     target.needsAdmin = needsAdmin;
 
