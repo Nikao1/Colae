@@ -1,7 +1,7 @@
 # Ultima versao do Colae (gerado pelo tools\publicar.ps1)
-versao=0.8.16
-url=https://github.com/Nikao1/Colae/releases/download/v0.8.16/Instalar-Colae-0.8.16.exe
-pagina=https://github.com/Nikao1/Colae/releases/tag/v0.8.16
-hash=4d803bbdfb161ac3245d36ed573824c989f36cce72724a7b8a380bdc0d036e9d03d5dc2d3c75f7b81ff68277165bd2b4c8beac975fad7d9209264887793972e5
-assinatura=0aff0f53e1e0011ee6ef7f21226f047a7f9ae8301e05e2bea096f16302841acf138c78d129998550cf52242fefba43ebd6279e3664e01a1bea1d608754eae906
-notas=Opção de tirar a borda amarela da captura e melhorias internas
+versao=0.8.17
+url=https://github.com/Nikao1/Colae/releases/download/v0.8.17/Instalar-Colae-0.8.17.exe
+pagina=https://github.com/Nikao1/Colae/releases/tag/v0.8.17
+hash=afd93871f6bee6cddda2d8f6da69a523aa92afa93ec2ac01998cd1a25fcf336883e346ff13e4c851b2f2b335fb94ec8c9ca156008bc826fd7d961c94386b125a
+assinatura=719d97c730a9921430b467643fb08b9786e494ea7163b32f0544e948a8d4b8119040185a13779eb96c563220e331373946281d22e6f4f4669b0dfb10c2eef400
+notas=Melhoras e implementações no canal de voz e funções para redes fracas no compartilhamento de tela
