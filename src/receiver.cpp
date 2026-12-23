@@ -94,6 +94,9 @@ int g_noiseStrength = 1;
 // Fechar a janela deixa o programa na bandeja (salvo).
 bool g_closeToTray = false;
 
+// Ao abrir, entrar sozinho na ultima sala (desligado por padrao).
+bool g_openLastRoom = false;
+
 // Marca "este programa esta aberto" (ColaeInstanceN): fechada
 // antes de rodar o instalador da atualizacao.
 HANDLE g_instanceMarker = nullptr;
@@ -305,6 +308,8 @@ void LoadReceiverSettings()
         g_noiseStrength = 1;
 
     g_closeToTray = settings.GetInt(L"FecharParaBandeja", 0) != 0;
+
+    g_openLastRoom = settings.GetInt(L"AbrirUltimaSala", 0) != 0;
 
     g_updateAuto = settings.GetInt(L"ProcurarAtualizacoes", 1) != 0;
 
@@ -2345,6 +2350,15 @@ int AppMain(
     ApplyVoiceShortcuts();
 
     LoadName();
+
+    // "Entrar na ultima sala ao abrir": como se fosse um convite
+    // (so se nao veio um convite de verdade).
+    if (g_openLastRoom &&
+        g_pendingInvite.empty() &&
+        !g_recentRooms.empty())
+    {
+        g_pendingInvite = g_recentRooms.front().code;
+    }
 
 
     // Comecar com o log do decoder vazio a cada execucao.

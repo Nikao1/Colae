@@ -356,6 +356,59 @@ bool UdpAudioServer::SendAudioPacket(
 
 
 // ============================================================
+// SendToViewerKey
+// ============================================================
+
+bool UdpAudioServer::SendToViewerKey(
+    const uint8_t sessionKey[32],
+    const void* data,
+    uint32_t size)
+{
+    if (m_socket == INVALID_SOCKET ||
+        !data ||
+        size == 0 ||
+        size > AUDIO_UDP_PACKET_SIZE)
+    {
+        return false;
+    }
+
+    UdpViewer viewers[MAX_LIST_CAPACITY];
+
+    size_t viewerCount =
+        m_viewers.Snapshot(viewers);
+
+    for (size_t v = 0; v < viewerCount; ++v)
+    {
+        if (std::memcmp(viewers[v].sessionKey, sessionKey, 32) != 0)
+            continue;
+
+        uint8_t sealed[AUDIO_UDP_PACKET_SIZE + CRYPTO_OVERHEAD];
+
+        size_t sealedSize =
+            CryptoSeal(
+                viewers[v].sessionKey,
+                CRYPTO_CHANNEL_AUDIO,
+                m_packetCounter++,
+                reinterpret_cast<const uint8_t*>(data),
+                size,
+                sealed);
+
+        sendto(
+            m_socket,
+            reinterpret_cast<const char*>(sealed),
+            static_cast<int>(sealedSize),
+            0,
+            reinterpret_cast<sockaddr*>(&viewers[v].address),
+            sizeof(viewers[v].address));
+
+        return true;
+    }
+
+    return false;
+}
+
+
+// ============================================================
 // PunchTo
 // ============================================================
 

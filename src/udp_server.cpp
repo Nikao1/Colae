@@ -13,6 +13,7 @@
 #include <cstring>
 #include <mutex>
 #include <vector>
+#include <algorithm>
 
 #pragma comment(lib, "ws2_32.lib")
 #pragma comment(lib, "winmm.lib")
@@ -544,6 +545,8 @@ bool UdpServer::SendVideoFrame(
                 sealed);
         }
 
+        m_fragmentsSent++;
+
 
         // Pacing: pausa curta entre rajadas (menos no fim).
         // (a rajada e por espectador: cada caminho ve no maximo
@@ -782,6 +785,48 @@ void UdpServer::HandleViewerPacket(
 
 
     // --------------------------------------------------------
+    // Conta o que faltou (qualidade automatica), mesmo o que o
+    // limite abaixo nao deixar reenviar
+    // --------------------------------------------------------
+
+    {
+        uint64_t missing = 0;
+
+        for (uint32_t r = 0; r < rangeCount; ++r)
+        {
+            VideoNackRange range;
+
+            std::memcpy(
+                &range,
+                plain + sizeof(VideoNackHeader) +
+                    r * sizeof(VideoNackRange),
+                sizeof(range));
+
+            uint32_t first = ntohs(range.first);
+            uint32_t count = ntohs(range.count);
+
+            if (first == 0 && count == 0)
+            {
+                count = fragCount;
+            }
+
+            if (first < fragCount)
+            {
+                missing += (std::min)(count, fragCount - first);
+            }
+        }
+
+        uint64_t key =
+            (static_cast<uint64_t>(from.sin_addr.s_addr) << 16) |
+            from.sin_port;
+
+        std::lock_guard<std::mutex> lock(m_lossMutex);
+
+        m_requested[key] += missing;
+    }
+
+
+    // --------------------------------------------------------
     // Reenvia
     // --------------------------------------------------------
 
@@ -912,4 +957,26 @@ void UdpServer::Stop()
 
     m_frameId =
         0;
+}
+
+// ============================================================
+// TakeLossStats
+// ============================================================
+
+void UdpServer::TakeLossStats(
+    uint64_t& outFragmentsSent,
+    uint64_t& outWorstRequested)
+{
+    outFragmentsSent = m_fragmentsSent.exchange(0);
+
+    outWorstRequested = 0;
+
+    std::lock_guard<std::mutex> lock(m_lossMutex);
+
+    for (const auto& entry : m_requested)
+    {
+        outWorstRequested = (std::max)(outWorstRequested, entry.second);
+    }
+
+    m_requested.clear();
 }

@@ -971,8 +971,9 @@ std::string QualityLabel()
         std::to_string(fps) +
         " FPS · " +
         std::to_string(
-            PickBitrateMbps(height, fps)) +
-        " Mbps";
+            SendBitrateMbps(height, fps)) +
+        " Mbps" +
+        (BitrateReducedByNetwork() ? " (reduzido pela rede)" : "");
 }
 
 
@@ -1120,7 +1121,7 @@ void DrawUi(
             : (g_captureHeight > 0 ? g_captureHeight : 1080);
 
         double perViewer =
-            PickBitrateMbps(height, g_targetFps.load()) * 1.08;
+            SendBitrateMbps(height, g_targetFps.load()) * 1.08;
 
         int total =
             static_cast<int>(perViewer * model.viewers + 0.5);

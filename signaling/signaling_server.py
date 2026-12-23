@@ -72,6 +72,12 @@ sessao pelo fluxo normal acima ("join"/"announce"):
     426, pra pedir que atualize.
     POST /rooms/<code>/heartbeat      member_id, token
                                       -> estado da sala
+    POST /rooms/<code>/move           member_id, token, to -> ok
+        Link novo: "to" e o codigo novo da sala (trancado com a
+        chave atual - so quem esta nela le). Quem esta na sala ve
+        "moved" no estado e muda sozinho pra sala nova; a antiga
+        para de aceitar gente (HTTP 410), entao o link velho nao
+        serve mais pra nada. Uma vez por sala.
     POST /rooms/<code>/present        member_id, token,
                                       session_code, session_token,
                                       [label]      -> ok
@@ -328,6 +334,8 @@ def _room_chat(room, after):
 def _room_state(room):
     """Chamar com _lock adquirido. Campos do estado da sala."""
     fields = {"room_title": quote(room.get("title") or "")}
+    if room.get("moved"):
+        fields["moved"] = quote(room["moved"])
     members = sorted(room["members"].items(),
                      key=lambda item: item[1]["joined"])
     fields["member_count"] = len(members)
@@ -618,6 +626,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._room_avatar_get(code, form)
             if action == "status":
                 return self._room_status(code, form)
+            if action == "move":
+                return self._room_move(code, form)
 
         self._error(404, "not_found")
 
@@ -833,6 +843,19 @@ class Handler(BaseHTTPRequestHandler):
             member["status"] = text or None
         self._reply(200, {"ok": 1})
 
+    def _room_move(self, code, form):
+        to = _sealed(form.get("to", ""), MAX_SEALED_NAME)
+        if to is None:
+            return self._error(400, "invalid_fields")
+        with _lock:
+            room, member = self._room_member(code, form)
+            if room is None:
+                return self._error(404, "not_in_room")
+            if room.get("moved"):
+                return self._error(409, "already_moved")
+            room["moved"] = to
+        self._reply(200, {"ok": 1})
+
     def _add_member(self, room, name):
         """Chamar com _lock adquirido."""
         member_id = secrets.token_hex(4)
@@ -908,6 +931,9 @@ class Handler(BaseHTTPRequestHandler):
             room = _rooms.get(code)
             if room is None:
                 return self._error(404, "room_not_found")
+            # Link trocado: o velho nao serve mais.
+            if room.get("moved"):
+                return self._error(410, "room_moved")
             fields = {"e2e": 1, "salt": room["salt"]}
         self._reply(200, fields)
 
@@ -918,6 +944,8 @@ class Handler(BaseHTTPRequestHandler):
                 # Pode ser um codigo de SESSAO (versoes sem sala):
                 # quem chama tenta o "join" de sessao em seguida.
                 return self._error(404, "room_not_found")
+            if room.get("moved"):
+                return self._error(410, "room_moved")
             # Versao antiga (sem criptografia ou sem comprovante):
             # pede pra atualizar.
             sent = form.get("verifier", "").lower()

@@ -228,6 +228,9 @@ struct RoomScreenModel
     // Sala fixa (na tela inicial). Alterna em actions.togglePin.
     bool pinned = false;
 
+    // Gerando o link novo (o botao fica desabilitado).
+    bool newLinkBusy = false;
+
     std::string title;
 
     int memberCount = 0;
@@ -349,6 +352,9 @@ struct RoomScreenActions
     // Renomear a sala (titleText; vazio = tirar o nome).
     bool togglePin = false;
 
+    // Gerar link novo (ja confirmado).
+    bool newLink = false;
+
     bool setTitle = false;
     std::string titleText;
 
@@ -383,10 +389,6 @@ struct RoomScreenActions
 
     // Soltou o volume dos sons: tocar um de exemplo.
     bool previewSound = false;
-
-    // Volume de uma pessoa mudou (indice em members, -1 = nada).
-    int volumeMember = -1;
-    float volumeValue = 1.0f;
 };
 
 void DrawRoomScreen(
@@ -439,6 +441,9 @@ struct PeopleEntry
     int rttMs = -1;
     int lossPercent = 0;
 
+    // Sem ligacao direta: nome de quem faz a ponte (link = 2).
+    std::string via;
+
     // Com quem a voz DESTA pessoa esta (e nao esta) conectada,
     // pronto pra dica (vazio = nao informado).
     std::string linkSummary;
@@ -486,6 +491,10 @@ struct PeoplePanelActions
     // Indice em people (-1 = nada).
     int volumeMember = -1;
     float volumeValue = 1.0f;
+
+    // "Tentar conectar de novo" com essa pessoa (indice em
+    // people, -1 = nada).
+    int retryMember = -1;
 
     bool openShortcuts = false;
 
@@ -691,6 +700,16 @@ struct SettingsModel
     // relogio). A tela altera direto e avisa em trayChanged.
     bool* closeToTray = nullptr;
 
+    // Ao abrir, entrar na ultima sala. A tela altera direto e
+    // avisa em openLastRoomChanged.
+    bool* openLastRoom = nullptr;
+
+    // Teste de conexao: rodando, resultado (vazio = nao fez) e se
+    // e ruim (vermelho).
+    bool netTestBusy = false;
+    std::string netTestText;
+    bool netTestBad = false;
+
     // Atualizacoes (aba Geral): versao instalada, linha de estado
     // (updateStatusError = vermelha), versao nova (vazio = nenhuma)
     // e se da pra atualizar sozinho; updateBusy = procurando ou
@@ -778,6 +797,10 @@ struct SettingsActions
     // Geral
     bool themeChanged = false;
     bool trayChanged = false;
+
+    bool openLastRoomChanged = false;
+
+    bool netTest = false;
 
     // Atualizacoes / sobre
     bool checkUpdate = false;

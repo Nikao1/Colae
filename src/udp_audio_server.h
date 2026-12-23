@@ -103,6 +103,15 @@ public:
         uint32_t flags
     );
 
+    // Manda um pacote (ja montado, sem cifrar) so pro espectador
+    // com essa chave de sessao (ponte de voz). false = ele nao
+    // esta na lista.
+    bool SendToViewerKey(
+        const uint8_t sessionKey[32],
+        const void* data,
+        uint32_t size
+    );
+
     void Stop();
 
     // Mesmo esquema do UdpServer (video): endereco publico por
@@ -129,7 +138,9 @@ private:
 
     std::atomic<bool> m_allowAnonymous{ false };
 
-    uint64_t m_packetCounter = 0;
+    // Atomico: o microfone e a ponte de voz mandam de threads
+    // diferentes (nonce nunca pode repetir).
+    std::atomic<uint64_t> m_packetCounter{ 0 };
 
     ULONGLONG m_lastStunKeepAlive;
 

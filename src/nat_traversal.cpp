@@ -244,6 +244,8 @@ StunResult StunDiscover(
         }
     }
 
+    result.answers = answers;
+
     return result;
 }
 

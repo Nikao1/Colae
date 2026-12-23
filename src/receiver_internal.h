@@ -403,6 +403,8 @@ extern int g_noiseStrength;
 
 extern bool g_closeToTray;
 
+extern bool g_openLastRoom;
+
 extern HANDLE g_instanceMarker;
 
 extern bool g_updateAuto;
@@ -605,6 +607,20 @@ extern std::vector<Toast> g_toasts;
 extern RoomState g_previousRoomState;
 
 extern bool g_haveRoomBaseline;
+
+extern std::atomic<bool> g_netTestBusy;
+
+extern std::string g_netTestText;
+
+extern bool g_netTestBad;
+
+void StartNetworkTest();
+
+extern uint64_t g_roomLinkChanges;
+
+extern std::string g_roomLinkCode;
+
+extern bool g_newLinkMine;
 
 extern int g_reconnectAttempts;
 
@@ -880,6 +896,9 @@ struct ParsedStatus
 
 ParsedStatus ParseStatus(
     const std::string& text);
+
+void UpdateVoiceRelays(
+    const RoomState& state);
 
 void PublishMyStatus(
     const RoomState& state);

@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <condition_variable>
 #include <map>
@@ -21,6 +22,7 @@
 #include "noise_suppressor.h"
 
 struct OpusEncoder;
+struct OpusDecoder;
 
 // ============================================================
 // CANAL DE VOZ DA SALA
@@ -69,6 +71,19 @@ public:
     void Sync(
         const RoomState& state,
         const std::string& myMemberId
+    );
+
+    // Ponte de voz: pares (quem fala, pra quem) que ESTA pessoa
+    // repassa. A interface decide (a partir do status de todos)
+    // e chama a cada frame; so muda algo quando a lista muda.
+    void SetRelays(
+        const std::vector<std::pair<std::string, std::string>>& pairs
+    );
+
+    // "Tentar de novo": refaz a conexao com essa pessoa agora
+    // (sozinho isso acontece a cada 30 s sem conexao).
+    void RestartPeer(
+        const std::string& memberId
     );
 
     // Sessao da voz desta pessoa, pra publicar na sala. false =
@@ -184,10 +199,14 @@ public:
             None,        // ela (ou eu) fora da voz
             Connecting,  // tentando (ainda nao chegou nada)
             Connected,   // recebendo
-            Lost         // chegava e parou (ou nao conectou em 15 s)
+            Lost,        // chegava e parou (ou nao conectou em 15 s)
+            Relayed      // sem ligacao direta, ouvindo pela ponte
         };
 
         State state = State::None;
+
+        // Relayed: quem esta fazendo a ponte (id).
+        std::string via;
 
         int rttMs = -1;      // ping; -1 = sem medida
         int lossPercent = 0; // perda recente de pacotes de voz
@@ -212,6 +231,45 @@ private:
     void DeviceLoop();
 
     void ReapPeers();
+
+    // Ponte (chamados pelas threads das conexoes).
+    void OnDirectPacket(
+        const std::string& from,
+        const uint8_t* data,
+        size_t size
+    );
+
+    void OnRelayedPacket(
+        const std::string& via,
+        const uint8_t* data,
+        size_t size
+    );
+
+    // Protege tudo da ponte (separado de m_mutex: as threads das
+    // conexoes usam a cada pacote).
+    mutable std::mutex m_relayMutex;
+
+    // Quem fala -> chaves de sessao de quem recebe a ponte.
+    std::map<std::string, std::vector<std::array<uint8_t, 32>>> m_relayOut;
+
+    std::vector<std::pair<std::string, std::string>> m_relayPairs;
+
+    // Ultimo pacote direto de cada pessoa.
+    std::map<std::string, ULONGLONG> m_directAt;
+
+    // Voz recebida pela ponte, por quem fala.
+    struct RelayIn
+    {
+        OpusDecoder* decoder = nullptr;
+        bool haveSequence = false;
+        uint32_t lastSequence = 0;
+        ULONGLONG lastAt = 0;
+        std::string via;
+        bool muted = false;
+        ULONGLONG mutedAt = 0;
+    };
+
+    std::map<std::string, RelayIn> m_relayIn;
 
     std::mutex m_mutex;
 

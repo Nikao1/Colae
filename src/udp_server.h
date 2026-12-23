@@ -8,6 +8,7 @@
 #include <atomic>
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -99,6 +100,14 @@ public:
         return m_retransmittedPackets.load();
     }
 
+    // Perda desde a ultima chamada, pra qualidade automatica:
+    // pedacos de video mandados (uma vez, pra todos) e quantos o
+    // espectador que mais perdeu pediu de novo (NACK).
+    void TakeLossStats(
+        uint64_t& outFragmentsSent,
+        uint64_t& outWorstRequested
+    );
+
 private:
 
     // --------------------------------------------------------
@@ -171,6 +180,14 @@ private:
     std::vector<RetransmitBudget> m_budgets;
 
     std::atomic<uint64_t> m_retransmittedPackets{ 0 };
+
+    // Qualidade automatica (ver TakeLossStats)
+    std::atomic<uint64_t> m_fragmentsSent{ 0 };
+
+    std::mutex m_lossMutex;
+
+    // Pedacos pedidos de novo por espectador (ip:porta).
+    std::map<uint64_t, uint64_t> m_requested;
 
     // Ultimo envio de video (ou sinal de vida), pra mandar o
     // sinal de vida quando a tela fica parada.

@@ -178,7 +178,8 @@ enum class UiIcon
     Edit,
     Link,
     Copy,
-    Download
+    Download,
+    Refresh
 };
 
 void UiIconAt(

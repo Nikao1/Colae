@@ -55,17 +55,23 @@ A ideia é ser o contrário de pesado e de "passa tudo pelo servidor de alguém"
 - **Transmissão de tela** inteira ou de uma janela, com som do computador ou só
   da janela; qualidade de 480p a nativa, até 60 FPS; até **8 pessoas assistindo**
   cada transmissão. Codificação por hardware (NVIDIA, AMD ou Intel) quando
-  disponível. No Windows 11 dá para tirar a borda amarela da captura.
+  disponível. No Windows 11 dá para tirar a borda amarela da captura. Se quem
+  assiste começa a perder pacotes, a qualidade desce sozinha e volta depois.
 - Várias pessoas podem transmitir ao mesmo tempo; cada um escolhe quem assistir,
   com prévia de cada transmissão na sala.
 - **Canal de voz** com redução de ruído (RNNoise, intensidade leve/normal/forte), segurar para falar ou
   microfone aberto, atalhos globais (funcionam com o jogo aberto), volume por
-  pessoa e indicador de quem está falando.
+  pessoa e indicador de quem está falando. No silêncio a voz não gasta internet.
+  Se duas pessoas não conseguem se ligar direto, um amigo da sala faz a **ponte**
+  da voz entre elas, sem servidor no meio.
 - **Chat** da sala, foto de perfil e nome da sala — tudo criptografado.
 - **Recado** ("já volto") e **qualidade da conexão** de cada pessoa na voz: com
-  quem você está conectado, o ping e quem não está ouvindo quem.
+  quem você está conectado, o ping e quem não está ouvindo quem. Clicando em quem
+  está sem conexão, dá para tentar de novo; nas Configurações, um **teste de
+  conexão** mostra se a sua rede aceita ligações diretas.
 - **Salas fixas**: o convite nunca vence; a sala volta com o mesmo código quando
-  alguém entra de novo, sem o servidor guardar nada.
+  alguém entra de novo, sem o servidor guardar nada. Se o convite vazar, **Gerar
+  link novo** troca o código e quem está na sala vem junto.
 - Tema escuro e claro, barra de controles que some sozinha sobre o vídeo,
   painel lateral de pessoas e chat, opção de continuar em segundo plano (bandeja).
 - **Atualização com um clique**, conferindo a assinatura digital do autor antes

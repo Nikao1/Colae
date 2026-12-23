@@ -93,6 +93,15 @@ uint32_t PickBitrateMbps(
     uint32_t fps
 );
 
+// Taxa de envio de fato: a escolhida, menos o que a qualidade
+// automatica tirou (rede perdendo pacotes).
+uint32_t SendBitrateMbps(
+    uint32_t outputHeight,
+    uint32_t fps
+);
+
+bool BitrateReducedByNetwork();
+
 // Comeca (ou troca) a captura pra tela/janela escolhida.
 // windowAudioOnly = capturar so o som da janela. Em caso de
 // erro devolve false e a explicacao em outError. Chamar pela

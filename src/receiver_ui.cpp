@@ -88,7 +88,8 @@ float SmoothStep01(float x)
 //   <id>=<c|f|w|x>,<id>=...
 //
 // c = conectado, f = conectado mas fraco (ping alto / perda),
-// w = conectando, x = sem conexao. So as pessoas na voz.
+// w = conectando, x = sem conexao, r = sem ligacao direta mas
+// ouvindo pela ponte de alguem. So as pessoas na voz.
 // ------------------------------------------------------------
 
 
@@ -172,6 +173,10 @@ void PublishMyStatus(
                 code = 'x';
                 break;
 
+            case VoiceChannel::LinkInfo::State::Relayed:
+                code = 'r';
+                break;
+
             default:
                 break;
             }
@@ -194,6 +199,89 @@ void PublishMyStatus(
     }
 
     g_room.SetStatus("v1\n" + g_myNote + "\n" + links);
+}
+
+
+// Ponte de voz: decide, pelo status de todos, quem ESTA pessoa
+// repassa pra quem. Pra cada A que nao ouve B direto (x ou r),
+// a ponte e quem A ouve direto e que ouve B direto - se forem
+// varios, o de menor id (todo mundo chega na mesma escolha).
+void UpdateVoiceRelays(
+    const RoomState& state)
+{
+    std::vector<std::pair<std::string, std::string>> pairs;
+
+    if (!g_voice.IsJoined())
+    {
+        g_voice.SetRelays(pairs);
+
+        return;
+    }
+
+    std::string myId = g_room.GetMemberId();
+
+    std::map<std::string, ParsedStatus> statuses;
+
+    for (const RoomMember& member : state.members)
+    {
+        if (!member.voiceSession.empty())
+        {
+            statuses[member.id] = ParseStatus(member.status);
+        }
+    }
+
+    auto code =
+        [&](const std::string& from, const std::string& to)
+        {
+            auto status = statuses.find(from);
+
+            if (status == statuses.end())
+                return '\0';
+
+            auto found = status->second.links.find(to);
+
+            return found == status->second.links.end() ? '\0' : found->second;
+        };
+
+    auto direct =
+        [](char c) { return c == 'c' || c == 'f'; };
+
+    for (const auto& a : statuses)
+    {
+        for (const auto& b : statuses)
+        {
+            if (a.first == b.first || a.first == myId || b.first == myId)
+                continue;
+
+            char ab = code(a.first, b.first);
+
+            if (ab != 'x' && ab != 'r')
+                continue;
+
+            std::string chosen;
+
+            for (const auto& m : statuses)
+            {
+                if (m.first == a.first || m.first == b.first)
+                    continue;
+
+                if (direct(code(a.first, m.first)) &&
+                    direct(code(m.first, b.first)))
+                {
+                    chosen = m.first;
+
+                    break; // (o map ja vem em ordem de id)
+                }
+            }
+
+            if (chosen == myId)
+            {
+                pairs.emplace_back(b.first, a.first);
+            }
+        }
+    }
+
+    g_voice.SetRelays(pairs);
 }
 
 
@@ -224,7 +312,7 @@ std::string LinkSummary(
 
         std::string name = other.id == myId ? "você" : other.name;
 
-        if (found->second == 'c' || found->second == 'f')
+        if (found->second == 'c' || found->second == 'f' || found->second == 'r')
             ok.push_back(name);
         else if (found->second == 'w')
             trying.push_back(name);
@@ -314,6 +402,21 @@ void FillSidePeople(
             case VoiceChannel::LinkInfo::State::Connecting: entry.link = 1; break;
             case VoiceChannel::LinkInfo::State::Connected: entry.link = 2; break;
             case VoiceChannel::LinkInfo::State::Lost: entry.link = 3; break;
+            case VoiceChannel::LinkInfo::State::Relayed:
+            {
+                entry.link = 2;
+
+                for (const RoomMember& other : state.members)
+                {
+                    if (other.id == link.via)
+                        entry.via = other.name;
+                }
+
+                if (entry.via.empty())
+                    entry.via = "?";
+
+                break;
+            }
             default: break;
             }
 
@@ -369,6 +472,12 @@ void ApplySidePeople(
         g_voice.SetPeerVolume(
             state.members[people.volumeMember].id,
             people.volumeValue);
+    }
+
+    if (people.retryMember >= 0 &&
+        people.retryMember < static_cast<int>(state.members.size()))
+    {
+        g_voice.RestartPeer(state.members[people.retryMember].id);
     }
 
     if (people.openShortcuts)
@@ -1611,6 +1720,8 @@ void DrawReceiverUi()
 
             room.pinned = FindPinnedRoom(RoomShareCode()) >= 0;
 
+            room.newLinkBusy = g_room.NewLinkPending();
+
             // Nome da sala mudou: atualiza as salas recentes.
             {
                 static std::string rememberedTitle;
@@ -1715,6 +1826,13 @@ void DrawReceiverUi()
             if (roomActions.setTitle)
             {
                 g_room.SetTitle(roomActions.titleText);
+            }
+
+            if (roomActions.newLink)
+            {
+                g_newLinkMine = true;
+
+                g_room.RequestNewLink();
             }
         }
     }
@@ -1866,6 +1984,16 @@ void DrawReceiverUi()
         // Geral
         shortcuts.lightTheme = &g_lightThemeSetting;
         shortcuts.closeToTray = &g_closeToTray;
+        shortcuts.openLastRoom = &g_openLastRoom;
+
+        shortcuts.netTestBusy = g_netTestBusy;
+
+        {
+            std::lock_guard<std::mutex> lock(g_uiMutex);
+
+            shortcuts.netTestText = g_netTestText;
+            shortcuts.netTestBad = g_netTestBad;
+        }
 
         // Atualizacoes
         shortcuts.appVersion = STREAM_APP_VERSION;
@@ -1991,6 +2119,17 @@ void DrawReceiverUi()
         {
             ReceiverSettings().SetInt(
                 L"FecharParaBandeja", g_closeToTray ? 1 : 0);
+        }
+
+        if (shortcutActions.netTest)
+        {
+            StartNetworkTest();
+        }
+
+        if (shortcutActions.openLastRoomChanged)
+        {
+            ReceiverSettings().SetInt(
+                L"AbrirUltimaSala", g_openLastRoom ? 1 : 0);
         }
 
         if (shortcutActions.themeChanged)
@@ -2533,15 +2672,6 @@ void DrawReceiverUi()
     if (roomActions.voiceToggleMute)
     {
         g_voice.SetMuted(!g_voice.IsMuted());
-    }
-
-    if (roomActions.volumeMember >= 0 &&
-        roomActions.volumeMember <
-            static_cast<int>(roomState.members.size()))
-    {
-        g_voice.SetPeerVolume(
-            roomState.members[roomActions.volumeMember].id,
-            roomActions.volumeValue);
     }
 
     if (backToRoom)

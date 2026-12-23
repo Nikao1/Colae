@@ -53,6 +53,11 @@ bool ParseRoomInvite(
 // Segredo novo (ROOM_SECRET_LENGTH letras/numeros).
 std::string RoomSecretGenerate();
 
+// Codigo de sala novo (6 letras/numeros, o mesmo alfabeto do
+// servidor) - pro "Gerar link novo", que escolhe o codigo antes
+// de a sala existir.
+std::string RoomCodeGenerate();
+
 // Sal novo (16 bytes, em hex).
 std::string RoomSaltGenerate();
 

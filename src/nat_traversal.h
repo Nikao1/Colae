@@ -47,6 +47,10 @@ struct StunResult
     // true = dois servidores STUN viram portas diferentes
     // (NAT simetrico) -> conexao direta provavelmente falha.
     bool symmetric = false;
+
+    // Quantos servidores STUN responderam (com 1 so nao da pra
+    // saber se e simetrico).
+    int answers = 0;
 };
 
 

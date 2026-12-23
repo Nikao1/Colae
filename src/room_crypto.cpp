@@ -174,13 +174,18 @@ bool ParseRoomInvite(
 }
 
 
-std::string RoomSecretGenerate()
+namespace
+{
+
+// Letras sorteadas do alfabeto dos codigos.
+std::string RandomCodeLetters(
+    size_t length)
 {
     const size_t alphabet = sizeof(CODE_ALPHABET) - 1;
 
     std::string secret;
 
-    while (secret.size() < ROOM_SECRET_LENGTH)
+    while (secret.size() < length)
     {
         uint8_t bytes[32];
 
@@ -195,12 +200,26 @@ std::string RoomSecretGenerate()
 
             secret += CODE_ALPHABET[b % alphabet];
 
-            if (secret.size() == ROOM_SECRET_LENGTH)
+            if (secret.size() == length)
                 break;
         }
     }
 
     return secret;
+}
+
+} // namespace
+
+
+std::string RoomSecretGenerate()
+{
+    return RandomCodeLetters(ROOM_SECRET_LENGTH);
+}
+
+
+std::string RoomCodeGenerate()
+{
+    return RandomCodeLetters(CODE_LENGTH);
 }
 
 

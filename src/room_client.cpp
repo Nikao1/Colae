@@ -22,6 +22,7 @@ const char CONTEXT_NAME[] = "nome";
 const char CONTEXT_LABEL[] = "descricao";
 const char CONTEXT_TITLE[] = "titulo";
 const char CONTEXT_STATUS[] = "status";
+const char CONTEXT_MOVED[] = "link-novo";
 
 std::string ChatContext(
     const std::string& memberId)
@@ -70,6 +71,21 @@ void RoomClient::OpenState(
         state.title =
             RoomOpenText(key, CONTEXT_TITLE, state.title, title)
             ? title
+            : std::string();
+    }
+
+    // Link novo: so vale um codigo de sala completo.
+    if (!state.movedTo.empty())
+    {
+        std::string target;
+        std::string code;
+        std::string secret;
+
+        state.movedTo =
+            RoomOpenText(key, CONTEXT_MOVED, state.movedTo, target) &&
+            ParseRoomInvite(target, code, secret) &&
+            secret.size() == ROOM_SECRET_LENGTH
+            ? code + "-" + secret
             : std::string();
     }
 
@@ -410,6 +426,119 @@ RoomJoinResult RoomClient::Join(
         << " pessoas)\n";
 
     return result;
+}
+
+
+void RoomClient::RequestNewLink()
+{
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+
+        m_wake = true;
+    }
+
+    m_moveRequested = true;
+
+    m_cv.notify_all();
+}
+
+
+// ------------------------------------------------------------
+// MoveTo: entra (ou cria) a sala do link novo, sai da antiga e
+// continua daqui: transmissao, voz, recado e foto sao
+// publicados de novo; o chat ja recebido fica.
+// ------------------------------------------------------------
+
+bool RoomClient::MoveTo(
+    const std::string& target,
+    const RoomMembership& oldMembership)
+{
+    std::string code;
+    std::string secret;
+
+    if (!ParseRoomInvite(target, code, secret) ||
+        secret.size() != ROOM_SECRET_LENGTH)
+    {
+        return false;
+    }
+
+    std::string plainName;
+    std::string title;
+
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+
+        plainName = m_plainName;
+        title = m_state.title;
+    }
+
+    RoomKey key;
+    std::string sealedName;
+    RoomMembership membership;
+    RoomState state;
+    std::string error;
+
+    RoomJoinResult result =
+        Enter(code, secret, plainName, title,
+              key, sealedName, membership, state, error);
+
+    if (result != RoomJoinResult::Joined)
+    {
+        std::cout
+            << "Sala: nao deu pra ir pro link novo: "
+            << error
+            << "\n";
+
+        return false;
+    }
+
+    // Sai da antiga (o link velho para de valer quando ela
+    // esvaziar - e ela ja nao aceita ninguem).
+    SignalingRoomLeave(oldMembership, error);
+
+    OpenState(state, key);
+
+    std::lock_guard<std::mutex> lock(m_mutex);
+
+    m_key = key;
+    m_secret = secret;
+    m_name = sealedName;
+    m_membership = membership;
+    m_state = state;
+
+    // Transmissao, voz, recado e foto: de novo, pelo membro novo.
+    m_published = Presenting{};
+    m_publishedVoice.clear();
+    m_statusPublished.clear();
+
+    // O chat da sala nova comeca do zero no servidor (o que ja
+    // chegou continua na tela).
+    m_chatAfter = 0;
+
+    m_thumbs.clear();
+    m_thumbSession.clear();
+    m_thumbOnServer = false;
+
+    m_avatars.clear();
+    m_avatarDirty = !m_myAvatar.empty();
+    m_avatarRetryAt = 0;
+
+    if (!m_myAvatar.empty())
+    {
+        m_avatars[membership.memberId] =
+            Thumb{ "local" + std::to_string(++m_avatarSerial), m_myAvatar };
+    }
+
+    m_linkChanges++;
+
+    std::cout
+        << "Sala: link novo ("
+        << oldMembership.code
+        << " -> "
+        << code
+        << ")\n";
+
+    return true;
 }
 
 
@@ -917,6 +1046,61 @@ void RoomClient::Loop()
             }
 
             m_heartbeats++;
+        }
+
+
+        // ----------------------------------------------------
+        // Link novo: pedido por esta pessoa ou por outra da sala
+        // ----------------------------------------------------
+
+        {
+            std::string target;
+
+            {
+                std::lock_guard<std::mutex> lock(m_mutex);
+
+                target = m_state.movedTo;
+            }
+
+            if (target.empty() && m_moveRequested)
+            {
+                std::string newCode = RoomCodeGenerate();
+                std::string newSecret = RoomSecretGenerate();
+
+                if (newCode.empty() || newSecret.empty() ||
+                    !SignalingRoomMove(
+                        membership,
+                        RoomSealText(
+                            key, CONTEXT_MOVED,
+                            newCode + "-" + newSecret),
+                        error))
+                {
+                    std::cout
+                        << "Sala: nao deu pra gerar o link novo: "
+                        << error
+                        << "\n";
+
+                    m_moveRequested = false;
+                    m_moveFailed = true;
+                }
+                else
+                {
+                    target = newCode + "-" + newSecret;
+                }
+            }
+
+            if (!target.empty())
+            {
+                // (Se outra pessoa gerou antes, vale o dela.)
+                m_moveRequested = false;
+
+                if (MoveTo(target, membership))
+                {
+                    lastSuccess = GetTickCount64();
+
+                    continue;
+                }
+            }
         }
 
         // Previas de quem transmite e fotos (fora da trava: rede).

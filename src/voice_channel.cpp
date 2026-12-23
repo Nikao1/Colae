@@ -10,6 +10,7 @@
 #include <opus.h>
 
 #include <algorithm>
+#include <functional>
 #include <cmath>
 #include <cstring>
 #include <iostream>
@@ -28,6 +29,18 @@
 // cifrado e recebe a voz, que vai pro mixador.
 // ============================================================
 
+// Ponte de voz: o que a conexao entrega pro canal.
+//   direct(id, pacote, tamanho): pacote valido DESSA pessoa
+//     (voz ou estado) - pra repassar a quem precisa.
+//   relayed(via, pacote, tamanho): pacote de ponte que ESSA
+//     pessoa repassou ("STR1" + id + pacote de outra pessoa).
+struct VoicePeerHooks
+{
+    std::function<void(const std::string&, const uint8_t*, size_t)> direct;
+    std::function<void(const std::string&, const uint8_t*, size_t)> relayed;
+};
+
+
 class VoicePeer
 {
 public:
@@ -35,11 +48,13 @@ public:
         std::string memberId,
         std::string sessionCode,
         const CryptoKeyPair& myKeys,
-        VoiceMixer& mixer)
+        VoiceMixer& mixer,
+        VoicePeerHooks hooks)
         : m_memberId(std::move(memberId)),
           m_sessionCode(std::move(sessionCode)),
           m_keys(myKeys),
-          m_mixer(mixer)
+          m_mixer(mixer),
+          m_hooks(std::move(hooks))
     {
         m_startedAt = GetTickCount64();
 
@@ -115,6 +130,21 @@ public:
         return m_finished;
     }
 
+    // Chave publica dessa pessoa (a da sessao de voz dela).
+    // false = ainda nao chegou do servidor.
+    bool HostKey(
+        uint8_t out[CRYPTO_KEY_SIZE]) const
+    {
+        std::lock_guard<std::mutex> lock(m_keyMutex);
+
+        if (!m_haveHostKey)
+            return false;
+
+        std::memcpy(out, m_hostKey, CRYPTO_KEY_SIZE);
+
+        return true;
+    }
+
 private:
     void Run()
     {
@@ -132,6 +162,12 @@ private:
     CryptoKeyPair m_keys;
 
     VoiceMixer& m_mixer;
+
+    VoicePeerHooks m_hooks;
+
+    mutable std::mutex m_keyMutex;
+    uint8_t m_hostKey[CRYPTO_KEY_SIZE]{};
+    bool m_haveHostKey = false;
 
     std::thread m_thread;
 
@@ -239,6 +275,14 @@ void VoicePeer::RunConnection()
             sessionKey))
     {
         return;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(m_keyMutex);
+
+        std::memcpy(m_hostKey, hostKey, CRYPTO_KEY_SIZE);
+
+        m_haveHostKey = true;
     }
 
 
@@ -482,10 +526,29 @@ void VoicePeer::RunConnection()
 
         std::memcpy(&header, plain.data(), sizeof(header));
 
+        // Ponte: voz de outra pessoa que esta repassa.
+        if (ntohl(header.magic) == AUDIO_RELAY_MAGIC)
+        {
+            if (plainSize >= AUDIO_RELAY_PREFIX_SIZE + AUDIO_HEADER_SIZE &&
+                m_hooks.relayed)
+            {
+                m_lastPacket = GetTickCount64();
+
+                m_hooks.relayed(m_memberId, plain.data(), plainSize);
+            }
+
+            continue;
+        }
+
         if (ntohl(header.magic) != AUDIO_PROTOCOL_MAGIC)
             continue;
 
         m_lastPacket = GetTickCount64();
+
+        if (m_hooks.direct)
+        {
+            m_hooks.direct(m_memberId, plain.data(), plainSize);
+        }
 
         uint32_t payloadSize = ntohl(header.payloadSize);
 
@@ -712,6 +775,10 @@ void VoiceChannel::JoinWorker()
             // Correcao embutida pra perdas pequenas na rede.
             opus_encoder_ctl(m_encoder, OPUS_SET_INBAND_FEC(1));
             opus_encoder_ctl(m_encoder, OPUS_SET_PACKET_LOSS_PERC(5));
+
+            // Silencio: o codificador avisa (pacote de 1-2 bytes)
+            // e nada sai pela rede (ver OnMicFrame).
+            opus_encoder_ctl(m_encoder, OPUS_SET_DTX(1));
         }
     }
 
@@ -997,7 +1064,9 @@ void VoiceChannel::OnMicFrame(
             encoded,
             sizeof(encoded));
 
-    if (size <= 0)
+    // Silencio (DTX): nao manda nada. Os outros nao contam como
+    // perda - o numero do pacote so avanca no que sai.
+    if (size <= 2)
         return;
 
     uint32_t timestamp =
@@ -1094,6 +1163,22 @@ void VoiceChannel::Leave()
 
         m_encoder = nullptr;
     }
+
+    // Ponte: esquece tudo (as conexoes ja pararam).
+    std::lock_guard<std::mutex> relayLock(m_relayMutex);
+
+    for (auto& entry : m_relayIn)
+    {
+        if (entry.second.decoder)
+        {
+            opus_decoder_destroy(entry.second.decoder);
+        }
+    }
+
+    m_relayIn.clear();
+    m_relayOut.clear();
+    m_relayPairs.clear();
+    m_directAt.clear();
 }
 
 
@@ -1107,6 +1192,31 @@ std::string VoiceChannel::ErrorText()
     std::lock_guard<std::mutex> lock(m_mutex);
 
     return m_error;
+}
+
+
+void VoiceChannel::RestartPeer(
+    const std::string& memberId)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+
+    auto it = m_peers.find(memberId);
+
+    if (it == m_peers.end())
+        return;
+
+    std::cout << "Voz: tentando de novo com " << memberId << "\n";
+
+    it->second->RequestStop();
+
+    m_mixer.Remove(it->first);
+
+    m_dying.push_back(std::move(it->second));
+
+    m_peers.erase(it);
+
+    // O proximo Sync cria outra (porta nova, STUN e anuncio de
+    // novo - o roteador pode ter mudado de ideia).
 }
 
 
@@ -1124,6 +1234,41 @@ void VoiceChannel::Sync(
     // Lista vazia = resposta da sala ainda nao chegou.
     if (state.members.empty())
         return;
+
+    // Sem conexao com alguem ha um tempo (nunca chegou nada, a
+    // conexao caiu, ou a tentativa desistiu): comeca de novo,
+    // sozinho, a cada 30 s.
+    {
+        ULONGLONG now = GetTickCount64();
+
+        for (auto it = m_peers.begin(); it != m_peers.end();)
+        {
+            const VoicePeer& peer = *it->second;
+
+            bool stuck =
+                peer.IsFinished() ||
+                (!peer.IsReceiving() && now - peer.StartedAt() > 30000) ||
+                (peer.IsReceiving() && now - peer.LastPacket() > 30000);
+
+            if (stuck && now - peer.StartedAt() > 30000)
+            {
+                std::cout << "Voz: sem conexao com " << it->first
+                          << " - tentando de novo.\n";
+
+                it->second->RequestStop();
+
+                m_mixer.Remove(it->first);
+
+                m_dying.push_back(std::move(it->second));
+
+                it = m_peers.erase(it);
+            }
+            else
+            {
+                ++it;
+            }
+        }
+    }
 
     // Quem saiu da voz (ou da sala), ou trocou de sessao: para
     // sem esperar (vai pra fila de encerramento).
@@ -1174,12 +1319,27 @@ void VoiceChannel::Sync(
             member.id,
             volume == m_volumes.end() ? 1.0f : volume->second);
 
+        VoicePeerHooks hooks;
+
+        hooks.direct =
+            [this](const std::string& from, const uint8_t* data, size_t size)
+            {
+                OnDirectPacket(from, data, size);
+            };
+
+        hooks.relayed =
+            [this](const std::string& via, const uint8_t* data, size_t size)
+            {
+                OnRelayedPacket(via, data, size);
+            };
+
         m_peers[member.id] =
             std::make_unique<VoicePeer>(
                 member.id,
                 member.voiceSession,
                 m_keys,
-                m_mixer);
+                m_mixer,
+                std::move(hooks));
     }
 }
 
@@ -1386,9 +1546,18 @@ bool VoiceChannel::IsPeerMuted(
 
     auto found = m_peers.find(memberId);
 
+    if (found != m_peers.end() && found->second->IsRemoteMuted())
+        return true;
+
+    // Ouvindo pela ponte: o estado tambem vem por ela.
+    std::lock_guard<std::mutex> relayLock(m_relayMutex);
+
+    auto relayed = m_relayIn.find(memberId);
+
     return
-        found != m_peers.end() &&
-        found->second->IsRemoteMuted();
+        relayed != m_relayIn.end() &&
+        relayed->second.muted &&
+        GetTickCount64() - relayed->second.mutedAt < 4000;
 }
 
 
@@ -1430,8 +1599,28 @@ VoiceChannel::LinkInfo VoiceChannel::GetLinkInfo(
         info.state = LinkInfo::State::Connected;
         info.rttMs = peer.RoundTripMs();
         info.lossPercent = peer.LossPercent();
+
+        return info;
     }
-    else if (last != 0 ||
+
+    // Sem ligacao direta, mas ouvindo pela ponte de alguem.
+    {
+        std::lock_guard<std::mutex> relayLock(m_relayMutex);
+
+        auto relayed = m_relayIn.find(memberId);
+
+        if (relayed != m_relayIn.end() &&
+            relayed->second.lastAt != 0 &&
+            now - relayed->second.lastAt < 4000)
+        {
+            info.state = LinkInfo::State::Relayed;
+            info.via = relayed->second.via;
+
+            return info;
+        }
+    }
+
+    if (last != 0 ||
              now - peer.StartedAt() >= 15000 ||
              peer.IsFinished())
     {
@@ -1443,4 +1632,246 @@ VoiceChannel::LinkInfo VoiceChannel::GetLinkInfo(
     }
 
     return info;
+}
+
+
+// ============================================================
+// Ponte de voz
+// ============================================================
+//
+// Quando A nao consegue se ligar direto com B, mas os dois se
+// ligam com C, o programa de C repassa a voz de B pra A (pelo
+// canal cifrado que A ja tem com C). C ja ouve B na sala, entao
+// nao fica sabendo de nada novo; o servidor nao ve nada.
+// Quem faz a ponte e decidido pela interface (SetRelays), a
+// partir do status de todos.
+// ============================================================
+
+void VoiceChannel::SetRelays(
+    const std::vector<std::pair<std::string, std::string>>& pairs)
+{
+    std::map<std::string, std::vector<std::array<uint8_t, CRYPTO_KEY_SIZE>>> out;
+
+    {
+        std::lock_guard<std::mutex> relayLock(m_relayMutex);
+
+        if (pairs == m_relayPairs)
+            return;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+
+        for (const auto& pair : pairs)
+        {
+            auto target = m_peers.find(pair.second);
+
+            uint8_t targetKey[CRYPTO_KEY_SIZE];
+
+            if (target == m_peers.end() ||
+                !target->second->HostKey(targetKey))
+            {
+                continue;
+            }
+
+            // A mesma chave que o nosso servidor de voz combinou
+            // com essa pessoa (ela usa as mesmas chaves pra ouvir
+            // e pra falar).
+            std::array<uint8_t, CRYPTO_KEY_SIZE> session{};
+
+            if (!CryptoDeriveSessionKey(
+                    m_keys.secretKey,
+                    targetKey,
+                    m_keys.publicKey,
+                    targetKey,
+                    session.data()))
+            {
+                continue;
+            }
+
+            out[pair.first].push_back(session);
+        }
+    }
+
+    std::lock_guard<std::mutex> relayLock(m_relayMutex);
+
+    if (out.size() != m_relayOut.size() || pairs.size() != m_relayPairs.size())
+    {
+        std::cout << "Voz: ponte para " << pairs.size() << " ligacao(oes).\n";
+    }
+
+    // So guarda os pares quando todas as chaves sairam (senao
+    // tenta de novo no proximo frame).
+    size_t keys = 0;
+
+    for (const auto& entry : out)
+        keys += entry.second.size();
+
+    m_relayOut = std::move(out);
+
+    if (keys == pairs.size())
+    {
+        m_relayPairs = pairs;
+    }
+}
+
+
+void VoiceChannel::OnDirectPacket(
+    const std::string& from,
+    const uint8_t* data,
+    size_t size)
+{
+    std::lock_guard<std::mutex> relayLock(m_relayMutex);
+
+    m_directAt[from] = GetTickCount64();
+
+    auto targets = m_relayOut.find(from);
+
+    if (targets == m_relayOut.end() ||
+        targets->second.empty() ||
+        from.size() > AUDIO_RELAY_ID_SIZE ||
+        AUDIO_RELAY_PREFIX_SIZE + size > AUDIO_UDP_PACKET_SIZE)
+    {
+        return;
+    }
+
+    uint8_t packet[AUDIO_UDP_PACKET_SIZE];
+
+    uint32_t magic = htonl(AUDIO_RELAY_MAGIC);
+
+    std::memcpy(packet, &magic, 4);
+
+    std::memset(packet + 4, 0, AUDIO_RELAY_ID_SIZE);
+    std::memcpy(packet + 4, from.data(), from.size());
+
+    std::memcpy(packet + AUDIO_RELAY_PREFIX_SIZE, data, size);
+
+    for (const auto& key : targets->second)
+    {
+        m_server.SendToViewerKey(
+            key.data(),
+            packet,
+            static_cast<uint32_t>(AUDIO_RELAY_PREFIX_SIZE + size));
+    }
+}
+
+
+void VoiceChannel::OnRelayedPacket(
+    const std::string& via,
+    const uint8_t* data,
+    size_t size)
+{
+    // "STR1" + id (8, completado com zeros) + pacote original.
+    std::string source(
+        reinterpret_cast<const char*>(data + 4),
+        AUDIO_RELAY_ID_SIZE);
+
+    source.erase(source.find_last_not_of('\0') + 1);
+
+    const uint8_t* inner = data + AUDIO_RELAY_PREFIX_SIZE;
+
+    size_t innerSize = size - AUDIO_RELAY_PREFIX_SIZE;
+
+    AudioPacketHeader header;
+
+    std::memcpy(&header, inner, sizeof(header));
+
+    if (source.empty() ||
+        source == via ||
+        ntohl(header.magic) != AUDIO_PROTOCOL_MAGIC)
+    {
+        return;
+    }
+
+    uint32_t payloadSize = ntohl(header.payloadSize);
+
+    uint32_t sequence = ntohl(header.sequence);
+
+    ULONGLONG now = GetTickCount64();
+
+    std::lock_guard<std::mutex> relayLock(m_relayMutex);
+
+    // Ligacao direta funcionando: ela manda (nao toca duas vezes).
+    auto direct = m_directAt.find(source);
+
+    if (direct != m_directAt.end() && now - direct->second < 1000)
+        return;
+
+    RelayIn& in = m_relayIn[source];
+
+    in.lastAt = now;
+    in.via = via;
+
+    // Estado (microfone desligado?).
+    if (payloadSize == 0 && innerSize == AUDIO_HEADER_SIZE)
+    {
+        in.muted = (ntohl(header.timestampMs) & 1u) != 0;
+        in.mutedAt = now;
+
+        return;
+    }
+
+    if (payloadSize == 0 ||
+        AUDIO_HEADER_SIZE + payloadSize != innerSize)
+    {
+        return;
+    }
+
+    if (in.haveSequence &&
+        static_cast<int32_t>(sequence - in.lastSequence) <= 0)
+    {
+        return;
+    }
+
+    if (!in.decoder)
+    {
+        int error = 0;
+
+        in.decoder =
+            opus_decoder_create(
+                VoiceMixer::SAMPLE_RATE,
+                VoiceMixer::CHANNELS,
+                &error);
+
+        if (!in.decoder)
+            return;
+    }
+
+    float pcm[5760 * VoiceMixer::CHANNELS];
+
+    // Perdeu ate 3 pacotes: o Opus completa.
+    if (in.haveSequence)
+    {
+        uint32_t missing = sequence - in.lastSequence - 1;
+
+        for (uint32_t i = 0; i < missing && i < 3; ++i)
+        {
+            int frames =
+                opus_decode_float(
+                    in.decoder, nullptr, 0, pcm,
+                    VoiceMixer::SAMPLE_RATE / 50, 0);
+
+            if (frames > 0)
+            {
+                m_mixer.Push(source, pcm, static_cast<size_t>(frames));
+            }
+        }
+    }
+
+    in.haveSequence = true;
+    in.lastSequence = sequence;
+
+    int frames =
+        opus_decode_float(
+            in.decoder,
+            inner + AUDIO_HEADER_SIZE,
+            static_cast<opus_int32>(payloadSize),
+            pcm,
+            5760,
+            0);
+
+    if (frames > 0)
+    {
+        m_mixer.Push(source, pcm, static_cast<size_t>(frames));
+    }
 }

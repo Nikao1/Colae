@@ -7,7 +7,11 @@ está na sala**. Este texto explica, sem juridiquês, o que fica com quem.
 
 - **A tela e o som transmitidos.** Vão de um computador para o outro,
   criptografados.
-- **A voz.** Também vai direto entre as pessoas da sala, criptografada.
+- **A voz.** Também vai direto entre as pessoas da sala, criptografada. Quando
+  duas pessoas não conseguem se ligar direto, a voz de uma pode chegar à outra
+  pela **ponte** de um terceiro da sala: o programa dele repassa a voz que ele
+  já estava ouvindo, pelo canal criptografado que já existe entre eles. Não
+  passa por servidor nenhum.
 
 ## O que passa pelo servidor, mas criptografado (ele não consegue ler)
 
@@ -65,6 +69,10 @@ conectada (com uma indicação de qualidade) vão **criptografados** com a chave
 da sala, como o seu nome. O servidor guarda só o texto trancado, na memória,
 enquanto você está na sala.
 
+O **teste de conexão** (Configurações) pergunta o seu endereço público a dois
+servidores STUN públicos (Google e Cloudflare), os mesmos que o Colaê já usa
+para conectar as pessoas. Nada é enviado ao servidor do Colaê.
+
 ## Salas fixas (convites que não vencem)
 
 Quando todos saem, a sala some do servidor, como sempre. Se alguém entrar de
@@ -74,6 +82,11 @@ convite. Para garantir que só quem tem o convite inteiro entra numa sala
 recriada, o programa manda ao servidor um **comprovante** tirado da chave da
 sala, que é de mão única: o servidor consegue conferir, mas não consegue
 voltar à chave.
+
+**Gerar link novo** (botão ao lado do alfinete) sorteia um código e um segredo
+novos. O código novo vai para os outros trancado com a chave da sala, então o
+servidor também não fica sabendo. A sala antiga para de aceitar gente na hora,
+e quem está nela passa sozinho para a nova.
 
 ## Servidor
 

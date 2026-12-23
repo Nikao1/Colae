@@ -1159,7 +1159,8 @@ bool MemberRow(
     const PeopleEntry& person,
     const PeoplePanelModel& model,
     PeoplePanelActions& actions,
-    float& outVolume)
+    float& outVolume,
+    bool& outRetry)
 {
     const std::string& name = person.name;
     MemberVoice voice = person.voice;
@@ -1196,7 +1197,11 @@ bool MemberRow(
             person.link == 2 &&
             (person.rttMs >= 250 || person.lossPercent >= 5);
 
-        if (person.link == 2)
+        if (person.link == 2 && !person.via.empty())
+        {
+            linkLine = "Conectado por meio de " + person.via;
+        }
+        else if (person.link == 2)
         {
             linkLine = "Conectado";
 
@@ -1317,12 +1322,20 @@ bool MemberRow(
 
     bool changed = false;
 
+    // Sem conexao (ou demorando): o clique oferece tentar de novo.
+    bool canRetry =
+        person.link == 1 || person.link == 3 ||
+        (person.link == 2 && !person.via.empty());
+
     if (ImGui::IsItemHovered())
     {
         ImGui::SetTooltip(
-            "%s%sClique para ajustar o volume",
+            "%s%s%s",
             tip.c_str(),
-            tip.empty() ? "" : "\n");
+            tip.empty() ? "" : "\n",
+            canRetry
+            ? "Clique para tentar conectar de novo ou ajustar o volume"
+            : "Clique para ajustar o volume");
     }
 
     if (ImGui::IsItemClicked(ImGuiMouseButton_Left) ||
@@ -1334,6 +1347,20 @@ bool MemberRow(
     if (ImGui::BeginPopup("##volume"))
     {
         ImGui::TextUnformatted(name.c_str());
+
+        if (canRetry)
+        {
+            if (UiPrimaryButtonSized(
+                    "Tentar conectar de novo",
+                    ImVec2(220.0f * UiScale(), 0.0f)))
+            {
+                outRetry = true;
+
+                ImGui::CloseCurrentPopup();
+            }
+
+            ImGui::Spacing();
+        }
 
         float percent = volume * 100.0f;
 
@@ -1593,8 +1620,57 @@ void DrawRoomScreen(
         actions.togglePin = true;
     }
 
+    // Link novo: troca codigo e convite (o antigo para de valer).
+    ImGui::SetCursorScreenPos(
+        ImVec2(ImGui::GetItemRectMax().x + 2.0f * UiScale(), iconsY));
+
+    ImGui::BeginDisabled(model.newLinkBusy);
+
+    if (UiIconButton(
+            "##linknovo",
+            UiIcon::Refresh,
+            model.newLinkBusy ? "Gerando link novo..." : "Gerar link novo"))
+    {
+        ImGui::OpenPopup("##confirmarlink");
+    }
+
+    ImGui::EndDisabled();
+
     ImGui::PopStyleVar();
     ImGui::PopStyleColor();
+
+    if (ImGui::BeginPopup("##confirmarlink"))
+    {
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 300.0f * UiScale());
+
+        ImGui::TextUnformatted("Gerar link novo?");
+
+        UiMutedText(
+            "O código e o convite atuais param de funcionar. "
+            "Quem está na sala vem junto sozinho.");
+
+        ImGui::PopTextWrapPos();
+
+        ImGui::Spacing();
+
+        float half = (300.0f * UiScale() - style.ItemSpacing.x) * 0.5f;
+
+        if (UiPrimaryButtonSized("Gerar", ImVec2(half, 0.0f)))
+        {
+            actions.newLink = true;
+
+            ImGui::CloseCurrentPopup();
+        }
+
+        ImGui::SameLine();
+
+        if (UiButton("Cancelar", ImVec2(half, 0.0f)))
+        {
+            ImGui::CloseCurrentPopup();
+        }
+
+        ImGui::EndPopup();
+    }
 
     if (ImGui::BeginPopup("##nomesala"))
     {
@@ -2851,10 +2927,17 @@ void SidePeopleList(
                 8.0f * UiScale());
         }
 
-        if (MemberRow(person, model, actions, newVolume))
+        bool retry = false;
+
+        if (MemberRow(person, model, actions, newVolume, retry))
         {
             actions.volumeMember = static_cast<int>(i);
             actions.volumeValue = newVolume;
+        }
+
+        if (retry)
+        {
+            actions.retryMember = static_cast<int>(i);
         }
 
         ImGui::PopID();
@@ -4022,6 +4105,53 @@ void DrawGeneralSettingsTab(
 
         ImGui::Spacing();
     }
+
+    if (model.openLastRoom)
+    {
+        if (UiToggle("Ao abrir, entrar na última sala", model.openLastRoom))
+        {
+            actions.openLastRoomChanged = true;
+        }
+
+        ImGui::Spacing();
+    }
+
+    // Teste de conexao
+    UiFieldLabel("Conexão");
+
+    ImGui::BeginDisabled(model.netTestBusy);
+
+    if (UiButton(
+            model.netTestBusy
+            ? (std::string("Testando") + UiBusyDots() + "###testarrede").c_str()
+            : "Testar conexão###testarrede"))
+    {
+        actions.netTest = true;
+    }
+
+    ImGui::EndDisabled();
+
+    if (!model.netTestText.empty())
+    {
+        if (model.netTestBad)
+        {
+            UiWrappedColored(UiColorError(), model.netTestText.c_str());
+        }
+        else
+        {
+            ImGui::PushTextWrapPos(0.0f);
+            UiMutedText(model.netTestText.c_str());
+            ImGui::PopTextWrapPos();
+        }
+    }
+    else if (!model.netTestBusy)
+    {
+        ImGui::PushTextWrapPos(0.0f);
+        UiMutedText("Mostra se a sua rede aceita ligações diretas.");
+        ImGui::PopTextWrapPos();
+    }
+
+    ImGui::Spacing();
 
     // Foto de perfil
     UiFieldLabel("Sua foto");

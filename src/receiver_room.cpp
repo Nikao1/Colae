@@ -65,6 +65,19 @@ std::vector<Toast> g_toasts;
 RoomState g_previousRoomState;
 bool g_haveRoomBaseline = false;
 
+// Link novo: quantas trocas ja vistas, o codigo de antes (pra
+// atualizar salas fixas e recentes) e se foi esta pessoa que
+// pediu (muda o aviso).
+// Teste de conexao (Configuracoes > Geral): roda numa thread
+// (ate ~6 s); o resultado fica em g_netTest* (g_uiMutex).
+std::atomic<bool> g_netTestBusy{ false };
+std::string g_netTestText;
+bool g_netTestBad = false;
+
+uint64_t g_roomLinkChanges = 0;
+std::string g_roomLinkCode;
+bool g_newLinkMine = false;
+
 // Reconexao automatica: tentativas seguidas sem imagem (o alvo
 // fica em g_lastWatchTarget).
 int g_reconnectAttempts = 0;
@@ -898,6 +911,18 @@ void HomeWorker(
         break;
     }
 
+    case RoomJoinResult::Moved:
+    {
+        std::lock_guard<std::mutex> lock(g_uiMutex);
+
+        g_homeWorkerError =
+            "Esse link foi trocado por um novo. Peça o link novo "
+            "para alguém da sala.";
+
+        g_homeResult = HomeResult::Error;
+        break;
+    }
+
     case RoomJoinResult::WrongKey:
     {
         std::lock_guard<std::mutex> lock(g_uiMutex);
@@ -1562,6 +1587,10 @@ void EnterRoom()
     g_haveRoomBaseline = false;
     g_previousRoomState = RoomState{};
 
+    g_roomLinkChanges = g_room.LinkChanges();
+    g_roomLinkCode = RoomShareCode();
+    g_newLinkMine = false;
+
     g_chatSeenTotal = 0;
     g_chatToastedTotal = 0;
     g_chatBaselineDone = false;
@@ -1708,6 +1737,9 @@ void OpenRoomShare()
 void PublishMyStatus(
     const RoomState& state);
 
+void UpdateVoiceRelays(
+    const RoomState& state);
+
 void RoomSync(
     const RoomState& state)
 {
@@ -1749,10 +1781,55 @@ void RoomSync(
         return;
     }
 
+    // Link novo (gerado aqui ou por outra pessoa): a sala fixa
+    // e as recentes passam pro codigo novo - o antigo nao vale
+    // mais.
+    if (g_room.LinkChanges() != g_roomLinkChanges)
+    {
+        g_roomLinkChanges = g_room.LinkChanges();
+
+        std::string newCode = RoomShareCode();
+
+        int pinned = FindPinnedRoom(g_roomLinkCode);
+
+        if (pinned >= 0)
+        {
+            g_pinnedRooms[pinned].code = newCode;
+
+            SavePinnedRooms();
+        }
+
+        ForgetRoom(g_roomLinkCode);
+
+        RememberRoom(newCode, state.title);
+
+        g_roomLinkCode = newCode;
+
+        // Todo mundo "entra" de novo: sem avisos de entrou/saiu.
+        g_haveRoomBaseline = false;
+
+        AddToast(
+            g_newLinkMine
+            ? "Link novo gerado. O anterior não funciona mais."
+            : "A sala ganhou um link novo. O anterior não funciona mais.");
+
+        g_newLinkMine = false;
+    }
+
+    if (g_room.TakeNewLinkFailed())
+    {
+        AddToast("Não foi possível gerar o link novo. Tente de novo.");
+
+        g_newLinkMine = false;
+    }
+
     g_voice.Sync(state, g_room.GetMemberId());
 
     // Recado + conexoes da voz pros outros.
     PublishMyStatus(state);
+
+    // Ponte de voz pra quem nao se liga direto.
+    UpdateVoiceRelays(state);
 
 
     // --------------------------------------------------------
@@ -2145,4 +2222,97 @@ void UpdateWindowTitle()
 
         SetWindowTextW(g_hwnd, title.c_str());
     }
+}
+
+
+// ------------------------------------------------------------
+// Teste de conexao
+// ------------------------------------------------------------
+//
+// Pergunta o endereco publico a dois servidores STUN pelo mesmo
+// socket: a mesma porta nos dois = o roteador aceita ligacoes
+// diretas; portas diferentes = NAT simetrico (comum em 4G/5G e
+// em algumas operadoras), e a ligacao direta pode falhar com
+// algumas pessoas.
+// ------------------------------------------------------------
+
+void StartNetworkTest()
+{
+    if (g_netTestBusy.exchange(true))
+        return;
+
+    {
+        std::lock_guard<std::mutex> lock(g_uiMutex);
+
+        g_netTestText.clear();
+        g_netTestBad = false;
+    }
+
+    std::thread([]
+    {
+        std::string text;
+        bool bad = false;
+
+        SOCKET sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+
+        StunResult result;
+
+        if (sock != INVALID_SOCKET)
+        {
+            sockaddr_in local{};
+
+            local.sin_family = AF_INET;
+            local.sin_addr.s_addr = htonl(INADDR_ANY);
+
+            if (bind(sock, reinterpret_cast<sockaddr*>(&local), sizeof(local)) == 0)
+            {
+                result = StunDiscover(sock);
+            }
+
+            closesocket(sock);
+        }
+
+        if (!result.ok)
+        {
+            text =
+                "Sem resposta. A rede parece bloquear o tipo de "
+                "conexão que o Colaê usa (UDP) - comum em redes de "
+                "empresa ou faculdade. A voz e a tela não vão "
+                "conectar daqui.";
+            bad = true;
+        }
+        else if (result.symmetric)
+        {
+            text =
+                "Difícil. Sua rede (ou a operadora) troca a porta a "
+                "cada destino. A ligação direta pode falhar com "
+                "algumas pessoas, principalmente se a rede delas "
+                "também for assim. Se der, use outra rede (ex.: "
+                "Wi-Fi em vez do 4G).";
+            bad = true;
+        }
+        else if (result.answers < 2)
+        {
+            text =
+                "Não deu para medir direito (só um servidor de "
+                "teste respondeu). Tente de novo daqui a pouco.";
+        }
+        else
+        {
+            text =
+                "Boa. Sua rede aceita ligações diretas. Se alguém "
+                "não conecta com você, o problema deve estar do "
+                "lado da outra pessoa - peça para ela fazer este "
+                "teste.";
+        }
+
+        {
+            std::lock_guard<std::mutex> lock(g_uiMutex);
+
+            g_netTestText = text;
+            g_netTestBad = bad;
+        }
+
+        g_netTestBusy = false;
+    }).detach();
 }

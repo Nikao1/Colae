@@ -44,6 +44,19 @@ constexpr uint32_t AUDIO_HEADER_SIZE =
     sizeof(AudioPacketHeader);
 
 
+// Ponte (voz): um amigo repassa a voz de outra pessoa pra quem
+// nao conseguiu se ligar direto com ela. Dentro do canal cifrado
+// dele: "STR1" + id de quem fala (8 letras) + o pacote original
+// (header + Opus). Versoes antigas ignoram (marca diferente).
+constexpr uint32_t AUDIO_RELAY_MAGIC =
+    0x53545231; // "STR1"
+
+constexpr uint32_t AUDIO_RELAY_ID_SIZE = 8;
+
+constexpr uint32_t AUDIO_RELAY_PREFIX_SIZE =
+    4 + AUDIO_RELAY_ID_SIZE;
+
+
 constexpr uint32_t AUDIO_UDP_PACKET_SIZE =
     1400;
 

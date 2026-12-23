@@ -64,6 +64,30 @@ public:
         std::string& outError
     );
 
+    // Link novo: sorteia codigo e segredo novos, avisa a sala e
+    // todo mundo que esta nela muda pra la (o link antigo para de
+    // funcionar). Sai na proxima volta da thread.
+    void RequestNewLink();
+
+    // Pedido de link novo em andamento.
+    bool NewLinkPending() const
+    {
+        return m_moveRequested;
+    }
+
+    // Quantas vezes esta sala ja mudou de link desde que entrou
+    // (pra interface perceber e atualizar salas fixas/recentes).
+    uint64_t LinkChanges() const
+    {
+        return m_linkChanges;
+    }
+
+    // true (uma vez) se o pedido de link novo falhou.
+    bool TakeNewLinkFailed()
+    {
+        return m_moveFailed.exchange(false);
+    }
+
     // Comeca a avisar o servidor (thread propria). Depois de
     // Create()/Join() darem certo.
     void Start();
@@ -209,6 +233,18 @@ private:
     std::atomic<bool> m_offline{ false };
     std::atomic<uint64_t> m_heartbeats{ 0 };
 
+    // Link novo (ver RequestNewLink)
+    std::atomic<bool> m_moveRequested{ false };
+    std::atomic<bool> m_moveFailed{ false };
+    std::atomic<uint64_t> m_linkChanges{ 0 };
+
+    // Muda pra sala do link novo ("CODIGO-SEGREDO"). So na
+    // thread da sala. true = mudou.
+    bool MoveTo(
+        const std::string& target,
+        const RoomMembership& oldMembership
+    );
+
     // Entra ou recria (ver Join). Fora da trava.
     RoomJoinResult Enter(
         const std::string& roomCode,
@@ -229,8 +265,7 @@ private:
     std::string m_plainName;
 
     // Criptografia de ponta a ponta: chave da sala e o segredo
-    // (parte do codigo depois do traco). Sem chave = sala de
-    // versao antiga (texto puro).
+    // (parte do codigo depois do traco).
     RoomKey m_key;
     std::string m_secret;
     RoomMembership m_membership;

@@ -1619,6 +1619,39 @@ void UiIconAtEx(
         draw->AddPolyline(tray, 4, color, 0, t);
         break;
     }
+
+    case UiIcon::Refresh:
+    {
+        // Circulo quase fechado, com a ponta de seta no fim (em
+        // cima, apontando pra direita). Um pouco abaixo do centro:
+        // a seta sobe alem do circulo.
+        const float pi = 3.14159265f;
+        const float r = 0.70f;
+        const float cy = 0.10f;
+        const float a1 = 1.5f * pi - 0.12f;
+        const float a0 = a1 - 1.6f * pi;
+
+        draw->PathArcTo(P(0.0f, cy), h * r, a0, a1, 24);
+        draw->PathStroke(color, 0, t);
+
+        // Fim do arco, direcao em que ele segue e a normal.
+        ImVec2 end = P(r * cosf(a1), cy + r * sinf(a1));
+
+        float dx = -sinf(a1);
+        float dy = cosf(a1);
+        float nx = cosf(a1);
+        float ny = sinf(a1);
+
+        float len = 0.42f * h;
+        float wid = 0.34f * h;
+
+        ImVec2 tip(end.x + dx * len * 0.75f, end.y + dy * len * 0.75f);
+        ImVec2 b1(end.x - dx * len * 0.25f + nx * wid, end.y - dy * len * 0.25f + ny * wid);
+        ImVec2 b2(end.x - dx * len * 0.25f - nx * wid, end.y - dy * len * 0.25f - ny * wid);
+
+        draw->AddTriangleFilled(tip, b1, b2, color);
+        break;
+    }
     }
 }
 

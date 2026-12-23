@@ -1322,6 +1322,8 @@ void ParseRoomState(
 
     outState.title = UrlDecode(fields["room_title"]);
 
+    outState.movedTo = UrlDecode(fields["moved"]);
+
     int members =
         std::atoi(fields["member_count"].c_str());
 
@@ -1500,6 +1502,9 @@ RoomJoinResult SignalingRoomInfo(
     if (status == 404)
         return RoomJoinResult::NotFound;
 
+    if (status == 410)
+        return RoomJoinResult::Moved;
+
     if (status != 200)
     {
         outError =
@@ -1567,6 +1572,9 @@ RoomJoinResult SignalingJoinRoom(
 
     if (status == 426)
         return RoomJoinResult::NeedsKey;
+
+    if (status == 410)
+        return RoomJoinResult::Moved;
 
     if (status != 200)
     {
@@ -2039,4 +2047,37 @@ bool SignalingRoomLeave(
     }
 
     return status == 200;
+}
+
+
+bool SignalingRoomMove(
+    const RoomMembership& membership,
+    const std::string& sealedTo,
+    std::string& outError)
+{
+    DWORD code = 0;
+
+    std::string response;
+
+    if (!HttpPost(
+            RoomPath(membership, "move"),
+            MemberBody(membership) +
+                "&to=" + UrlEncode(sealedTo),
+            code,
+            response,
+            outError))
+    {
+        return false;
+    }
+
+    if (code != 200)
+    {
+        outError =
+            "servidor de sinalizacao respondeu HTTP " +
+            std::to_string(code);
+
+        return false;
+    }
+
+    return true;
 }

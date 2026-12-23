@@ -289,6 +289,10 @@ struct RoomState
     // Nome da sala (opcional; vazio = sem nome).
     std::string title;
 
+    // Link novo da sala (alguem gerou): codigo completo pra onde
+    // todo mundo vai. Vazio = nao mudou.
+    std::string movedTo;
+
     std::vector<RoomMember> members;
 
     // Na ordem em que comecaram a transmitir.
@@ -324,6 +328,9 @@ enum class RoomJoinResult
     // O segredo do codigo nao confere (digitado errado).
     WrongKey,
 
+    // Alguem gerou um link novo pra sala: este nao vale mais.
+    Moved,
+
     Error
 };
 
@@ -343,6 +350,14 @@ bool SignalingCreateRoom(
     RoomMembership& outMembership,
     RoomState& outState,
     bool& outCodeInUse,
+    std::string& outError
+);
+
+// Link novo: avisa a sala pra onde ela vai (o codigo novo,
+// ja trancado). Uma vez por sala.
+bool SignalingRoomMove(
+    const RoomMembership& membership,
+    const std::string& sealedTo,
     std::string& outError
 );
 

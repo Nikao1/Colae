@@ -570,6 +570,132 @@ uint32_t PickBitrateMbps(
 
 
 // ============================================================
+// Qualidade automatica
+// ============================================================
+//
+// Quem assiste pede de novo (NACK) o que nao chegou. Se o
+// espectador que mais perde passa de 4% por duas medidas
+// seguidas (~4 s), o video desce um degrau (70%, 50%, 35% da
+// taxa escolhida); com 30 s sem perda, sobe um. Cada troca
+// reinicia o encoder (um keyframe), entao as trocas sao
+// espacadas. Nada muda pra quem assiste (versao nenhuma).
+// ============================================================
+
+std::atomic<int> g_networkLevel{ 0 };
+
+constexpr uint32_t NETWORK_LEVEL_PERCENT[] = { 100, 70, 50, 35 };
+
+constexpr int NETWORK_LEVEL_MAX = 3;
+
+
+uint32_t SendBitrateMbps(
+    uint32_t outputHeight,
+    uint32_t fps)
+{
+    uint32_t base = PickBitrateMbps(outputHeight, fps);
+
+    uint32_t mbps =
+        (base * NETWORK_LEVEL_PERCENT[g_networkLevel.load()] + 50) / 100;
+
+    return mbps < 1 ? 1 : mbps;
+}
+
+
+bool BitrateReducedByNetwork()
+{
+    return g_networkLevel.load() > 0;
+}
+
+
+// Na thread do encoder, a cada frame (mede a cada 2 s).
+void UpdateNetworkQuality()
+{
+    static ULONGLONG lastCheck = 0;
+    static ULONGLONG lastChange = 0;
+    static ULONGLONG goodSince = 0;
+    static int badWindows = 0;
+
+    ULONGLONG now = GetTickCount64();
+
+    if (now - lastCheck < 2000)
+        return;
+
+    lastCheck = now;
+
+    if (goodSince == 0)
+    {
+        goodSince = now;
+    }
+
+    uint64_t sent = 0;
+    uint64_t worst = 0;
+
+    g_udpServer.TakeLossStats(sent, worst);
+
+    // Logo depois de uma troca: o keyframe novo e grande e
+    // costuma gerar pedidos - nao conta.
+    if (now - lastChange < 4000)
+    {
+        goodSince = now;
+        badWindows = 0;
+
+        return;
+    }
+
+    // Tela parada (pouco video): nao da pra medir.
+    if (sent < 200)
+        return;
+
+    double loss = static_cast<double>(worst) * 100.0 / static_cast<double>(sent);
+
+    int level = g_networkLevel.load();
+
+    int wanted = level;
+
+    if (loss >= 4.0)
+    {
+        goodSince = now;
+
+        if (++badWindows >= 2 && level < NETWORK_LEVEL_MAX)
+        {
+            wanted = level + 1;
+        }
+    }
+    else
+    {
+        badWindows = 0;
+
+        if (loss >= 1.0)
+        {
+            goodSince = now;
+        }
+        else if (level > 0 && now - goodSince >= 30000)
+        {
+            wanted = level - 1;
+        }
+    }
+
+    if (wanted == level)
+        return;
+
+    std::cout
+        << "Qualidade automatica: perda de "
+        << static_cast<int>(loss + 0.5)
+        << "% -> "
+        << NETWORK_LEVEL_PERCENT[wanted]
+        << "% da taxa.\n";
+
+    g_networkLevel = wanted;
+
+    lastChange = now;
+    goodSince = now;
+    badWindows = 0;
+
+    g_encoderRestartRequested = true;
+}
+
+
+// ============================================================
 // FORWARD DECLARATIONS
 // ============================================================
 
@@ -661,6 +787,10 @@ void EncoderThread()
 
         if (!g_udpReceiverConnected)
         {
+            // Ninguem assistindo: o proximo comeca na qualidade
+            // escolhida.
+            g_networkLevel = 0;
+
             if (g_h264Encoder.IsRunning())
             {
                 std::cout
@@ -691,6 +821,8 @@ void EncoderThread()
         // --------------------------------------------------------
         // Se resolução mudou, reiniciar encoder
         // --------------------------------------------------------
+
+        UpdateNetworkQuality();
 
         bool qualityChanged =
             g_encoderRestartRequested.exchange(false);
@@ -747,7 +879,7 @@ void EncoderThread()
                     frame.width,
                     frame.height,
                     targetFps,
-                    PickBitrateMbps(
+                    SendBitrateMbps(
                         targetHeight > 0
                             ? targetHeight
                             : frame.height,
