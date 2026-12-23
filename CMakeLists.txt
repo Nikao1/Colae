@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 project(stream-project
-    VERSION 0.8.16
+    VERSION 0.8.17
     LANGUAGES C CXX
 )
 
